@@ -1,14 +1,14 @@
 ---
 name: robodk-api
 description: Reference for writing, porting, or debugging application code against the RoboDK API — the Robolink/Item/Mat SDK for driving RoboDK from Python, TypeScript, C++, C#, MATLAB, C, or Visual Basic. Use when a user wants to write a script that connects to RoboDK, reads/writes item poses and joints, runs MoveJ/MoveL/MoveC, builds targets/frames/tools/programs, converts between Euler/pose conventions, or ports RoboDK API code from one language to another.
-version: 1.2.0
+version: 1.2.1
 author: RoboDK
 license: MIT
 platforms: [linux, windows, macos]
 metadata:
   tags: [robodk, api, sdk, python, typescript, c++, c#, matlab, offline-programming]
   category: software-development
-  related_skills: [robodk-addin, robodk-post-processor-builder, robodk-driver-builder]
+  related_skills: [robodk-addin, robodk-post-processor-builder, robodk-driver-builder, robodk-real-robot-control]
 ---
 
 # RoboDK API Reference
@@ -26,8 +26,9 @@ re-implements the same wire protocol against the same three abstractions:
 - **`Mat`** — a 4×4 homogeneous transform representing a pose (position + orientation).
 
 **There is no code generation or shared source of truth between languages.** Each
-`/Python`, `/TypeScript`, `/C++`, `/C#`, `/Matlab`, `/C`, `/Visual Basic` folder in this repo
-hand-rolls the protocol independently. Naming is consistent across almost all of them (see
+`/Python`, `/TypeScript`, `/C++`, `/C#`, `/Matlab`, `/C`, `/Visual Basic` folder of the
+[RoboDK-API repository](https://github.com/RoboDK/RoboDK-API) hand-rolls the protocol
+independently. Naming is consistent across almost all of them (see
 below), but always verify a method/constant against the actual file for the language you're
 targeting — don't assume parity from the Python source alone.
 
@@ -35,7 +36,7 @@ targeting — don't assume parity from the Python source alone.
 
 | Language | Entry point(s) | Notes |
 |---|---|---|
-| **Python** (reference impl) | `assets/robodk-api/robolink.py` (`Robolink`, `Item`), `assets/robodk-api/robomath.py` (`Mat` + pose helpers) — **bundled with this skill**, see below | `pip install robodk`, or RoboDK's bundled interpreter already has it on `PYTHONPATH` |
+| **Python** (reference impl) | `assets/robodk-api/robodk/robolink.py` (`Robolink`, `Item`), `assets/robodk-api/robodk/robomath.py` (`Mat` + pose helpers) — **bundled with this skill**, see below | `pip install robodk`, or RoboDK's bundled interpreter already has it on `PYTHONPATH` |
 | **TypeScript/JS** | [`TypeScript/src/robodk.ts`](https://github.com/RoboDK/RoboDK-API/blob/master/TypeScript/src/robodk.ts) (single file: `Mat`, `Robolink`, `Item`) | `npm install @robodk/robodk`. **Every I/O method returns a `Promise` — always `await` it.** Zero dependencies, Node 18+ |
 | **C++** | [`C++/robodk_api.h`](https://github.com/RoboDK/RoboDK-API/blob/master/C%2B%2B/robodk_api.h) / [`.cpp`](https://github.com/RoboDK/RoboDK-API/blob/master/C%2B%2B/robodk_api.cpp) (classes `RoboDK`, `Item`, `Mat : public QMatrix4x4`) | Requires Qt (Widgets, GUI, Concurrent, Core, Network). `using namespace RoboDK_API;` or define `RDK_SKIP_NAMESPACE`. Build via CMake or drop the two files into a Qt project |
 | **C#** — two incompatible styles, pick one | [`C#/Example/RoboDK.cs`](https://github.com/RoboDK/RoboDK-API/blob/master/C%23/Example/RoboDKSampleProject/RoboDK.cs) (Python-style, `setPose`) **or** [`C#/API/`](https://github.com/RoboDK/RoboDK-API/tree/master/C%23/API) (NuGet `RoboDK API`, interfaces `IRoboDk`/`IItem`, PascalCase `SetPose`) | Don't mix method-casing conventions from the two options in one project |
@@ -171,8 +172,9 @@ API connection drops, which covers crashes and kills too. So the rule is simply 
 
 Deliberately omitting `-EXIT_LAST_COM` — the only way to keep one instance alive across several
 separate processes, which a per-command CLI bridge needs — opts out of all of that. Nothing will
-ever close that instance; close it explicitly when the task ends (`RDK.CloseRoboDK()`). A leaked instance keeps its port bound, so the next launch silently picks a
-different port and looks unreachable.
+ever close that instance; close it explicitly when the task ends (`RDK.CloseRoboDK()`). A leaked
+instance keeps its port bound, so the next launch silently picks a different port and looks
+unreachable.
 
 Two ways a script can hang that look like RoboDK being slow, both verified:
 
@@ -231,7 +233,10 @@ Tip: To build a station, most of the times you simply need to rotate around the 
 - `robot.MoveJ(target, blocking=True)` — joint move. `MoveL(target, ...)` — linear.
   `MoveC(target1, target2, ...)` — circular via `target1`, ending at `target2`.
   `target` may be an `Item` (target/frame), a joints list, or a `Mat` pose.
-- `robot.SolveFK(joints)` → pose. `robot.SolveIK(pose, joints_approx=None)` → joints.
+- `robot.SolveFK(joints, tool=None, reference=None)` → pose.
+  `robot.SolveIK(pose, joints_approx=None, tool=None, reference=None)` → joints, or an empty
+  `Mat` when there is no solution. **Without `tool`/`reference`, both work in flange-relative-
+  to-robot-base terms, not TCP or station terms** — see pitfall 13.
 - `robot.setSpeed(speed_linear, speed_joints=-1, accel_linear=-1, accel_joints=-1)`,
   `setSpeedJoints`, `setAcceleration`, `setAccelerationJoints`, `setRounding`/`setZoneData`
   (blend radius, mm).
@@ -245,9 +250,9 @@ Tip: To build a station, most of the times you simply need to rotate around the 
 - `item.MakeProgram(folder_path='', run_mode=RUNMODE_MAKE_ROBOTPROG)` generates a
   vendor-specific controller program via the active Post Processor for that robot. Post
   processors (the `RobotPost` layer, `.py` files defining `MoveJ`/`MoveL`/`ProgSave`/...) ship
-  with the RoboDK installation (`RoboDK/Posts/`), not with this repo — see
-  https://robodk.com/doc/en/PythonAPI/postprocessor.html and any post-processor-authoring
-  docs/skill you have available.
+  with the RoboDK installation (`RoboDK/Posts/`), not with this skill — writing or debugging
+  one is `robodk-post-processor-builder`'s job; see also
+  https://robodk.com/doc/en/PythonAPI/postprocessor.html.
 - `RUNMODE_*`: `SIMULATE` (default), `QUICKVALIDATE`, `MAKE_ROBOTPROG`,
   `MAKE_ROBOTPROG_AND_UPLOAD`, `MAKE_ROBOTPROG_AND_START`, `RUN_ROBOT` (drives the physical
   robot). Set with `RDK.setRunMode(mode)`. **This skill is simulation-only** — if the request is
@@ -331,9 +336,10 @@ All of the following are published, public docs — no local checkout needed:
 - **General, language-agnostic RoboDK API guide** (why/what before how — connecting, the three
   run modes, command-line options): https://robodk.com/doc/en/RoboDK-API.html
 - **Post processors** — the separate `RobotPost` layer that turns a RoboDK-simulated program
-  into real controller code; ships with the RoboDK installation (`RoboDK/Posts/`), not this
-  repo. Reach for it once you're past "the simulation moves correctly" and into "the generated
-  `.src`/`.mod`/`.ls` file is wrong." https://robodk.com/doc/en/PythonAPI/postprocessor.html
+  into real controller code; ships with the RoboDK installation (`RoboDK/Posts/`), not with
+  this skill. Reach for it — and for `robodk-post-processor-builder` — once you're past "the
+  simulation moves correctly" and into "the generated `.src`/`.mod`/`.ls` file is wrong."
+  https://robodk.com/doc/en/PythonAPI/postprocessor.html
 - **RoboDK Plug-In interface** (distinct from this client API — for code that runs *inside*
   RoboDK rather than connecting to it over the socket):
   [`C++/PluginApiExample/`](https://github.com/RoboDK/RoboDK-API/tree/master/C%2B%2B/PluginApiExample),
@@ -360,9 +366,12 @@ All of the following are published, public docs — no local checkout needed:
    and the NuGet `IRoboDk`/`IItem` package (PascalCase `SetPose`) are separate implementations
    with separate method casing — reference material for one won't compile against the other.
 8. **Protocol-level changes need porting by hand, everywhere** — see checklist item 7 above.
-9. **Headless Linux startup flags are easy to get wrong.** `-NOUI` alone isn't enough — you also
-   need `--platform minimal` and the Qt platform-plugin apt packages, or RoboDK fails to start
-   with no obvious error. Follow `references/headless-testing.md` rather than guessing flags.
+9. **Headless Linux startup is easy to get wrong.** Launched through `Robolink()`, `-NOUI` is
+   enough: the binding adds `--platform minimal` itself, so don't add it by hand. What still
+   bites is the machine — without the Qt platform-plugin apt packages RoboDK fails to start with
+   no obvious error — and the server/CI/container case where the binary is started directly and
+   `--platform minimal` *is* yours to pass. Follow `references/headless-testing.md` rather than
+   guessing flags.
 10. **Inventing `Command()`/`setParam()` names.** These calls accept arbitrary strings and fail
     silently or do the wrong thing on an unrecognized one. Check `references/command-discovery.md`
     (a captured snapshot of every valid name) first, and re-query live if you're on a RoboDK
@@ -377,6 +386,16 @@ All of the following are published, public docs — no local checkout needed:
     actually written (a raised exception is the only in-band failure signal, via
     `_check_status()`). Never gate success on `bool(RDK.Save(...))`; verify by checking that the
     target file exists (`Path(filename).exists()`) and, ideally, recording its size.
+13. **`SolveIK` on a TCP pose or a station pose.** `robot.SolveIK(pose)` takes the *flange*
+    pose relative to the *robot base* — not the TCP, not a pose in the active reference frame,
+    not a station pose. Give it a target's pose, or `robot.Pose()` of a robot that carries a tool
+    or sits away from the origin, and it returns no solution (an empty `Mat`) for a point that is
+    plainly reachable. Pass both explicitly:
+    `robot.SolveIK(pose, tool=robot.PoseTool(), reference=robot.PoseFrame())` for a pose in the
+    robot's active reference frame, or `reference=robomath.invH(robot.Parent().PoseAbs())` for a
+    pose in station coordinates. `MoveJ`/`MoveL` apply the active tool and frame themselves, so
+    the same pose can move correctly and still "fail" `SolveIK`. `SolveFK` mirrors this: without
+    `tool`/`reference` it returns the flange relative to the base.
 
 ## Bundled files
 

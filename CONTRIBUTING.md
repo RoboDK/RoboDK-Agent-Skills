@@ -68,8 +68,9 @@ write it the way you'd explain the skill to a teammate who's about to guess whet
 6. Run `scripts/install.sh` or `scripts/install.ps1` to link your new skill into your local
    agent's skill directory, and sanity-check it end to end against a real RoboDK before opening
    a PR.
-7. Run `python scripts/lint_skills.py` before opening a PR — it checks the frontmatter schema and
-   flags hardcoded personal paths. CI runs the same check on every PR that touches `skills/`.
+7. Run `python scripts/lint_skills.py` before opening a PR — it checks the frontmatter schema,
+   `related_skills` names, relative links and hardcoded personal paths. CI runs the same check on
+   every PR that touches `skills/`.
 
 ## Updating an existing skill
 

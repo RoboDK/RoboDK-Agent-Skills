@@ -1,7 +1,7 @@
 ---
 name: robodk-post-processor-builder
-description: Read, write, debug, and extend RoboDK post processors — the Python files defining a `RobotPost` class (MoveJ/MoveL/MoveC/setFrame/setTool/setSpeed/setZoneData/setDO/waitDI/RunCode/RunMessage/ProgSave...) that translate a RoboDK simulation program into a real robot controller program. Use this skill whenever the user mentions RoboDK, post processors, "the post", a Posts folder, or generating/fixing robot controller code in any dialect (KRL .src, RAPID .mod, Fanuc .ls, Motoman .jbi, Siasun .spf, URScript, Kawasaki .as, G-code) — including indirect asks like "my robot program comes out wrong", "add an instruction to the post", "make a post for <controller>", "why is the speed wrong in the generated program", or when they hand you a controller program and ask for something that could produce it.
-version: 1.0.0
+description: Read, write, debug, and extend RoboDK post processors — the Python files defining a `RobotPost` class (MoveJ/MoveL/MoveC/setFrame/setTool/setSpeed/setZoneData/setDO/waitDI/RunCode/RunMessage/ProgSave...) that translate a RoboDK simulation program into a real robot controller program. Use this skill whenever the user mentions post processors, "the post", a Posts folder, or generating/fixing the robot controller code RoboDK produces, in any dialect (KRL .src, RAPID .mod, Fanuc .ls, Motoman .jbi, Siasun .spf, URScript, Kawasaki .as, G-code) — including indirect asks like "my robot program comes out wrong", "add an instruction to the post", "make a post for <controller>", "why is the speed wrong in the generated program", or when they hand you a controller program and ask for something that could produce it.
+version: 1.0.1
 author: RoboDK
 license: MIT
 platforms: [linux, windows, macos]
@@ -283,8 +283,17 @@ show up as a small, readable patch. Run it before and after every change to an e
 post. `--help` covers the remaining options.
 
 Without an intermediate file, `python <post>.py` runs `test_post()` and prints the program
-to stdout — when the post imports cleanly (see the `libspp` caveat above). Details and what to
-check by eye: `references/testing.md`.
+to stdout — when the post imports cleanly. Details and what to check by eye:
+`references/testing.md`.
+
+**Many of the posts RoboDK ships do not import cleanly outside RoboDK — the `libspp` posts.**
+Their `.py` in `Posts/` is a thin stub: `from libspp.<Name> import RobotPost as MainPost`, then
+an empty `class RobotPost(MainPost)` carrying only the customizable variables. The implementation
+is a compiled module in a `libspp` package built for specific Python versions, so under any other
+interpreter the stub raises `Invalid Python version or post processor not found`. Such a post
+can be neither read nor replayed standalone. Work with it by subclassing (see **Small
+customization**, above) and generating through RoboDK with a supported Python selected
+(Tools ➔ Options ➔ Python) — after reading the hang warning below.
 
 ### Generating through RoboDK instead
 
@@ -312,10 +321,6 @@ If `python` isn't on PATH, RoboDK ships its own interpreter with `robodk` alread
 — typically `C:\RoboDK\Python-Embedded\python.exe` on Windows (`C:\RoboDK6\...` for a 6.x
 install). Use it rather than asking the user to install anything. Note it does **not** carry
 `libspp` either, so it does not rescue the posts above.
-
-If `python` isn't on PATH, RoboDK ships its own interpreter with `robodk` already installed
-— typically `C:\RoboDK\Python-Embedded\python.exe` on Windows. Use it rather than asking the
-user to install anything.
 
 ## Bundled files
 

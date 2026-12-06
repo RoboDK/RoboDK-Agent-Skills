@@ -1,14 +1,14 @@
 ---
 name: robodk-driver-builder
 description: Write, port, or debug a RoboDK robot driver — the standalone console program (Python script or compiled executable) that lets RoboDK move a real robot live over its own stdin/stdout protocol ("Online Programming"), as opposed to a post processor generating an offline program file. Use when asked to "write/add a driver for <robot>", "port this driver to another language", "the robot driver doesn't respond to <command>", "support live/online programming for a new robot", or when handed an existing driver file to fix or extend. Distinct from robodk-real-robot-control, which operates an already-working driver against real hardware under a strict confirmation protocol — this skill authors or modifies the driver program itself and does not require that protocol unless testing actually reaches real hardware.
-version: 1.0.0
+version: 1.0.1
 author: RoboDK
 license: MIT
 platforms: [linux, windows, macos]
 metadata:
   tags: [robodk, robot-drivers, online-programming, real-robot, controller-code]
   category: software-development
-  related_skills: [robodk-real-robot-control]
+  related_skills: [robodk-real-robot-control, robodk-post-processor-builder, robodk-api]
 ---
 
 # RoboDK Driver Builder
@@ -45,8 +45,8 @@ don't fold that safety gate into this skill's own workflow.
 ## The protocol, in brief
 
 RoboDK writes command lines to the driver's stdin (`CONNECT`, `DISCONNECT`, `STOP`, `QUIT`,
-`CJNT`, `MOVJ`, `MOVL`, `MOVC`, `SPEED`, `SETROUNDING`, `SETTOOL`, `SETDO`, `WAITDI`, `RUNPROG`,
-`SENDPROG`, `POPUP`); the driver writes prefixed status/result lines to stdout (`SMS:`, `SMS2:`,
+`CJNT`, `MOVJ`, `MOVL`, `MOVC`, `SPEED`, `SETROUNDING`, `SETTOOL`, `SETDO`, `SETAO`, `WAITDI`,
+`RUNPROG`, `SENDPROG`, `POPUP`); the driver writes prefixed status/result lines to stdout (`SMS:`, `SMS2:`,
 `DBG:`, `RE:`, `JNTS`, `JNTS_MOVING`, `CMDLIST:`). Full argument shapes and semantics for every
 one of these: `references/driver-protocol.md`.
 
@@ -92,18 +92,21 @@ and are named `api<brand>.py` — don't copy that naming pattern, just read thei
 5. **Test standalone before RoboDK ever sees the file — with `scripts/drive_driver.py`.**
 
    ```bash
-   python scripts/drive_driver.py assets/driver_template.py        --cmd "CONNECT 127.0.0.1 1234" --cmd CJNT        --cmd "MOVJ 0 -20 40 0 60 0  465 0 365 0 0 0" --cmd QUIT
+   python scripts/drive_driver.py assets/driver_template.py \
+     --cmd "CONNECT 127.0.0.1 1234" --cmd CJNT \
+     --cmd "MOVJ 0 -20 40 0 60 0  465 0 365 0 0 0" --cmd QUIT
    ```
 
    It paces commands and reads replies with a timeout, then reports the exit code. **Do not just
-   pipe commands in** (`echo ... | python driver.py`): because of the reader/worker split below,
+   pipe commands in** (`echo ... | python driver.py`): because of the reader/worker split (see
+   "The protocol, in brief", above),
    a pipe reaches EOF and the process can exit before the worker drains its queue, so the driver
    looks completely mute. Verified against the bundled template — piped input produced no reply
    to `CJNT` or `MOVJ` at all, while the same commands paced 0.3 s apart returned
    `SMS:Working...`, `JNTS 0.000000 ...`, `SMS:Ready` and exited 0. A "silent" driver is far more
    often this race than a protocol bug.
 
-   If the harness reports `driver did not exit after QUIT`, that is the reader/worker rule below
+   If the harness reports `driver did not exit after QUIT`, that is the reader/worker rule
    being broken — the stdin reader is blocked on the current motion instead of staying responsive.
 
    To drive it by hand instead, run it directly and type commands
@@ -150,7 +153,8 @@ mechanical for the RoboDK-facing half and robot-specific for the other half:
 ## Common pitfalls
 
 - **Blocking the stdin reader on a motion call.** The single most important thing to get right —
-  see Architecture above. If in doubt, re-read how the Mecademic/KUKA IIWA/KEBA reference drivers
+  see "The protocol, in brief" above and the Architecture section of
+  `references/driver-protocol.md`. If in doubt, re-read how the Mecademic/KUKA IIWA/KEBA reference drivers
   split this and match the pattern rather than inventing a different one. The Dobot V4 reference
   driver does *not* split it — that's a real, documented counter-example of the failure mode, not
   a second valid pattern to pick from.
@@ -186,3 +190,6 @@ mechanical for the RoboDK-facing half and robot-specific for the other half:
   vendor prerequisites, and the standalone testing pattern.
 - `assets/driver_template.py` — runnable driver skeleton: stdin-reader/worker-thread split, the
   standard command set stubbed with `# TODO` markers, correct response-protocol helpers.
+- `scripts/drive_driver.py` — standalone test harness: sends a driver paced commands over
+  stdin (`--cmd ...` or `--script commands.txt`), reads its replies with a timeout and reports
+  the exit code, with no RoboDK and no hardware involved.

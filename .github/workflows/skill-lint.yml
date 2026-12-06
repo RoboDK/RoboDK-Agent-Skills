@@ -3,9 +3,9 @@ name: skill-lint
 on:
   push:
     branches: [main]
-    paths: ["skills/**"]
+    paths: ["skills/**", "scripts/lint_skills.py"]
   pull_request:
-    paths: ["skills/**"]
+    paths: ["skills/**", "scripts/lint_skills.py"]
 
 jobs:
   lint:

@@ -180,6 +180,64 @@ Rules that come from the implementation:
   need to populate a dropdown from the station (a list of frames, say), do it in
   a separate method and override `ShowUI`/`SetDefaults` to call it.
 
+### Dropdowns: the two traps
+
+A dropdown is the `[index, [choices]]` form above, and **both halves are saved**
+into the station. That causes two failures that look like bugs in your App:
+
+**1. The selection comes back as an index or as a name, depending on the
+toolkit.** `roboapps` accepts either (`is_dropdown` takes `[int, [...]]` and
+`[str, [...]]`), and which one you get is not your choice:
+
+| Dialog | Getter | Written back |
+| --- | --- | --- |
+| Qt (`ENABLE_QT`) | `QComboBox.currentIndex` | `[2, ['A', 'B', 'C']]` |
+| tkinter | `StringVar.get` | `['C', ['A', 'B', 'C']]` |
+
+So `S.MY_CHOICE[0] == 2` is wrong half the time, and the symptom is a setting
+that silently reverts to the default on every load. Resolve both forms:
+
+```python
+def dropdown_index(value, options, default=0):
+    """Index of the selected option of a dropdown setting, whichever form it is stored in."""
+    selection = value[0] if isinstance(value, list) and len(value) == 2 else value
+
+    if isinstance(selection, str):
+        return options.index(selection) if selection in options else default
+
+    if not isinstance(selection, int) or not 0 <= selection < len(options):
+        return default
+    return selection
+```
+
+**2. Adding a choice in a new version has no effect on existing stations.**
+The `choices` list is pickled too, so `Load()` restores the list the station was
+saved with — a user who upgrades keeps the old, shorter dropdown. Re-apply the
+canonical list after loading, which also normalises a stored name into an index:
+
+```python
+PATTERN_OPTIONS = ['Sine Wave', 'Zigzag', 'Triangle']   # module level, NOT a class attribute
+
+class Settings(roboapps.AppSettings):
+
+    def __init__(self):
+        super().__init__('My-App-Settings')
+        self._FIELDS_UI = {'PATTERN': 'Weave pattern'}
+        self.PATTERN = [0, list(PATTERN_OPTIONS)]
+
+    def Load(self, rdk=None):
+        status = super().Load(rdk)
+        self.PATTERN = [self.PatternId(), list(PATTERN_OPTIONS)]
+        return status
+
+    def PatternId(self):
+        return dropdown_index(self.PATTERN, PATTERN_OPTIONS)
+```
+
+Keep that list at **module level**. A public class attribute would be picked up
+by `getAttribs()` — which only skips names starting with `_` — pickled with the
+settings, and overwritten on load by the old value, defeating the fix.
+
 Usage from a settings action and from other actions:
 
 ```python

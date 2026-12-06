@@ -130,6 +130,47 @@ Example — an action offered when right-clicking a robot or a program:
 TypeOnContextMenu=2, 8
 ```
 
+### Keep the listed types and the script in step
+
+These two keys only tell RoboDK **where to show the entry**. Nothing checks that
+the script agrees, so the list and the code have to be kept in sync by hand — and
+the mismatch is quiet. List `8` (program) on an action whose body picks a
+machining project, and right-clicking a program opens a dialog asking for a
+machining project instead: it reads as a broken action rather than a
+misconfigured one.
+
+So an action carrying either key has to resolve its target from the selection,
+accepting exactly the types it lists:
+
+```python
+TYPES = [robolink.ITEM_TYPE_PROGRAM, robolink.ITEM_TYPE_MACHINING]  # TypeOnContextMenu=8, 11
+
+selection = RDK.Selection()
+if len(selection) == 1 and selection[0].Type() in TYPES:
+    item = selection[0]
+else:
+    candidates = []
+    for item_type in TYPES:
+        candidates += RDK.ItemList(item_type)
+    RDK.setSelection([])  # otherwise ItemUserPick returns a selected candidate without prompting
+    item = RDK.ItemUserPick('Select the item to process', itemtype_or_list=candidates)
+if not item.Valid():
+    return
+```
+
+One block like this serves every entry point: a right-click or double-click
+arrives through `RDK.Selection()`, while the menu and toolbar fall through to the
+picker. Two details make it work:
+
+- `ItemUserPick` accepts a **list of items** as well as a single `ITEM_TYPE_*`,
+  which is the only way to offer a choice spanning several types.
+- It returns without prompting when just one candidate exists, or when a
+  candidate is already selected in the tree — handy for the context menu, which
+  is why clearing the selection first is needed to force the dialog.
+
+`Item.Type()` is an API round trip; read it into a local if you branch on it
+more than once.
+
 ## AppLink.ini
 
 For development you usually don't want to keep copying your working tree into

@@ -4,9 +4,13 @@ Implements this skill's Procedure so it doesn't have to be re-derived per sessio
 matches a numbered step in SKILL.md.
 
 Usage:
-    python audit_station.py                     # audit the station already open
-    python audit_station.py --open path.rdk     # open a .rdk first, then audit it
+    python audit_station.py                     # audit the station open in the running RoboDK
+    python audit_station.py --open path.rdk     # audit a saved file in its own headless RoboDK
     python audit_station.py --json report.json  # also write machine-readable findings
+
+Without --open it attaches to the RoboDK that is already running and only reads from it. With
+--open it starts a separate headless instance for the file and closes it afterwards, so the
+user's open RoboDK is never touched.
 
 Severities: "info", "warn", "likely bug" — same vocabulary as SKILL.md step 4.
 
@@ -196,10 +200,21 @@ def main() -> int:
     ap.add_argument("--json", dest="json_out", help="also write findings as JSON here")
     args = ap.parse_args()
 
-    os.environ.setdefault("ROBODK_AI", "noui")
+    if args.station:
+        station = Path(args.station).resolve()
+        if not station.is_file():
+            ap.error(f"no such station file: {station}")
+        # A file gets its own headless RoboDK, closed again when the audit ends.
+        os.environ.setdefault("ROBODK_AI", "noui")
+    else:
+        # Auditing the open station means attaching to the RoboDK that is already running. A
+        # ROBODK_AI launch profile implies -NEWINSTANCE, which would start a second, empty
+        # RoboDK and audit that instead -- so it must not apply here.
+        os.environ.pop("ROBODK_AI", None)
+
     with robolink.Robolink() as RDK:
         if args.station:
-            RDK.AddFile(str(Path(args.station).resolve()))
+            RDK.AddFile(str(station))
         rows = inventory(RDK)
         findings = audit(rows)
 
@@ -207,6 +222,9 @@ def main() -> int:
     findings.sort(key=lambda f: order.get(f["severity"], 9))
 
     print(f"inventory: {len(rows)} items")
+    if len(rows) <= 1:
+        print("note: the station is empty - nothing was audited. Check that RoboDK has the "
+              "intended station open, or pass --open <file.rdk>.")
     if not findings:
         print("no structural issues found")
     for f in findings:

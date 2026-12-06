@@ -59,6 +59,10 @@ This symlinks (junctions on Windows) every `skills/<name>` into `~/.claude/skill
 into a different agent's skill directory, or `--copy` / `-Copy` if your environment can't use
 symlinks.
 
+When a skill is renamed or removed, its old link stays behind pointing at nothing. The script
+reports those on every run; `--prune` / `-Prune` removes them (only links that point into this
+repo are ever touched).
+
 Prefer to do it by hand? Copy the folders you want:
 
 ```bash

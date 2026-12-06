@@ -1,7 +1,7 @@
 ---
 name: robodk-real-robot-control
 description: The ONLY skill in this repo allowed to move a real, physical robot — via robot.Connect() and RUNMODE_RUN_ROBOT/PROGRAM_RUN_ON_ROBOT, using RoboDK's robot drivers (Online Programming). Every other RoboDK skill here is simulation-only by design; redirect here the moment a request is unambiguously about the real robot moving, not the simulated one — phrasings like "move the real robot", "run this on the actual/physical robot", "connect to the robot and jog it", "online programming", "drive the robot live". Do not use for anything that stays in simulation, for generating a program to transfer later (that's a post processor), or when real-vs-simulated intent is unclear — ask first rather than guessing.
-version: 1.0.0
+version: 1.0.1
 author: RoboDK
 license: MIT
 platforms: [linux, windows, macos]
@@ -91,10 +91,15 @@ conventions, `MoveJ`/`MoveL` argument shapes, FK/IK, station building), see `rob
 re-derive either here.
 
 ```python
-from robodk import robolink
+# Import the way robodk-api's "Connect" section describes (its bundled copy first on sys.path):
+# the `with` form below needs robodk 6.0.2 or newer and raises TypeError on an older install.
+from robodk import robolink, robomath
 
 with robolink.Robolink() as RDK:  # never -NEWINSTANCE here — always attach to the running,
-                                   # user-supervised RoboDK, never spawn/close a headless one
+                                   # user-supervised RoboDK, never spawn/close a headless one.
+                                   # That includes the ROBODK_AI environment variable the other
+                                   # skills use: it implies -NEWINSTANCE, so make sure it is
+                                   # unset for this process (os.environ.pop("ROBODK_AI", None)).
     robot = RDK.Item('', robolink.ITEM_TYPE_ROBOT)  # confirm this resolves to the intended robot
 
     success = robot.Connect()  # sets RUNMODE_RUN_ROBOT for this session automatically
@@ -117,7 +122,7 @@ prog = RDK.Item('MainProgram', robolink.ITEM_TYPE_PROGRAM)
 prog.setRunType(robolink.PROGRAM_RUN_ON_ROBOT)
 prog.RunProgram()
 while prog.Busy() == 1:
-    robolink.robomath.pause(0.1)
+    robomath.pause(0.1)
 ```
 
 ## Stopping and disconnecting

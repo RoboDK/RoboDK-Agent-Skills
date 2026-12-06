@@ -1,7 +1,7 @@
 ---
 name: robodk-shape-builder
 description: Build parametric RoboDK visual components — primitives (box, sphere, cone), fixtures (table, pedestal, fence), and mechanisms (conveyor, linear rail, T-bot/H-bot gantry, 1/2/3-axis turntable/positioner) — using RoboDK's own bundled Components Add-in library instead of hand-rolled mesh geometry. Use whenever a station needs one of these shapes; prefer this over generating raw triangle meshes for anything it covers.
-version: 1.1.0
+version: 1.1.1
 author: RoboDK
 license: Proprietary — All Rights Reserved, Copyright RoboDK Global, SLU (see LICENSE.md in this skill folder; NOT MIT like the rest of this repo)
 platforms: [linux, windows, macos]
@@ -29,8 +29,8 @@ see API Reference below.
 `shapetools.py` and its `models/*.sld` assets included — is © RoboDK Global, SLU,
 **All Rights Reserved**; see `LICENSE.md` in this folder. That is different from the rest of this
 repo (MIT) and from `robodk-api`'s bundled SDK (Apache-2.0). It was vendored deliberately, with
-that distinction understood, from `Apps-Private/Public/Shape` — don't assume it's fine to
-redistribute elsewhere just because the rest of Agent-Skills is MIT.
+that distinction understood, from the source of RoboDK's Components Add-in — don't assume it's
+fine to redistribute elsewhere just because the rest of this repository is MIT.
 
 ## When to Use
 
@@ -68,15 +68,16 @@ with robolink.Robolink() as RDK:
 ```
 
 Set the `ROBODK_AI` environment variable before running, rather than passing launch args by hand
-(see `robodk-api`'s "Connect" section and `references/headless-testing.md`): `ROBODK_AI=noui` by
-default — a screenshot is not a required deliverable for building components, only take one if
-the user explicitly asked to see it — or `ROBODK_AI=snapshot` when a screenshot IS wanted this
-run (**on Windows `-HIDDEN` renders blank — use a visible instance for screenshots there**; see
-`robodk-api`'s `references/headless-testing.md`)
-(decide up front: a running `noui` instance can't be switched to real rendering later, see
-`robodk-api`'s `references/headless-testing.md`). `ROBODK_AI=noui` implies `-NEWINSTANCE`, so `Robolink()` always launches
-its own dedicated RoboDK process — it never attaches to, or interferes with, an already-open
-instance the user might have on screen.
+(the detail is in `robodk-api`'s "Connect" section and its `references/headless-testing.md`):
+
+- **`ROBODK_AI=noui` by default.** A screenshot is not a required deliverable for building
+  components — only take one if the user explicitly asked to see the result.
+- **`ROBODK_AI=snapshot` when a screenshot IS wanted this run.** Decide up front: a running
+  `noui` instance can't be switched to real rendering later. **On Windows the `-HIDDEN` window
+  this profile uses renders blank — use a visible instance for screenshots there.**
+- **Both profiles imply `-NEWINSTANCE`**, so `Robolink()` always launches its own dedicated
+  RoboDK process — it never attaches to, or interferes with, an already-open instance the user
+  might have on screen.
 
 Every `Create*` function already checks for `-NOUI` in `RDK.ARGUMENTS` on your `RDK` connection
 and skips its final `"Reframe"`/`"FitAll"` view-fitting calls in that case — those only affect a
@@ -103,10 +104,10 @@ it's missing and can't be installed on the fly. Install it ahead of time:
 pip install pymeshlab
 ```
 
-Don't rely on the auto-installer succeeding — verified broken in this session (the currently
-installed `robodk` package's `import_install` passes `subprocess.Popen` a command *string*
-without `shell=True`, where `Popen` expects a list; it may throw `FileNotFoundError` instead of
-installing anything). If `import shapetools` fails on `pymeshlab`, install it manually first.
+Don't rely on the auto-installer succeeding — verified broken: `robodk`'s `import_install`
+passes `subprocess.Popen` a command *string* without `shell=True`, where `Popen` expects a list,
+so it may throw `FileNotFoundError` instead of installing anything. If `import shapetools` fails
+on `pymeshlab`, install it manually first.
 
 ## API Reference
 
@@ -210,9 +211,10 @@ rail_mech.setJoints([1200])  # robot_base.PoseAbs() moves along with this
 
 1. **Missing `pymeshlab` at import time.** See Setup above — install it manually; don't trust
    the auto-installer.
-2. **Calling `shapetools.new_robolink()`.** Wrong connection convention for agent use (no
-   `-NEWINSTANCE`-first ordering, no `-HIDDEN`, `-NOUI` only on Linux). Connect the
-   normal way shown in **Setup** above and call the `Create*` functions against that connection instead.
+2. **Calling `shapetools.new_robolink()`.** Wrong connection convention for agent use (it does
+   not read `ROBODK_AI`, sets `-NOUI`/`-NEWINSTANCE` only on Linux, and has no hidden-window
+   mode). Connect the normal way shown in **Setup** above and call the `Create*` functions
+   against that connection instead.
 3. **Calling `setJoints`/`SolveIK`/etc. on the returned `frame` instead of `object_or_robot`.**
    For a `create_mechanism=True` build, `frame` is the mechanism's *base* item (the plain frame
    gets deleted and replaced) — still repositionable with `setPose(...)`, but it does not expose
@@ -222,18 +224,16 @@ rail_mech.setJoints([1200])  # robot_base.PoseAbs() moves along with this
    a robot on a `CreateRail`/`CreateTbot`/`CreateHbot` external axis).** Use
    `robot_base.setParent(mechanism_item)` — **plain `setParent`, not `setParentStatic`** — where
    `robot_base = robot.Parent()`. This snaps the robot's base onto the mechanism's tip and keeps
-   it correctly tracking the mechanism's own `setJoints(...)` automatically (verified this
-   session: `robot_base.PoseAbs()` after `setParent` moves by exactly the mechanism's joint delta
+   it correctly tracking the mechanism's own `setJoints(...)` automatically (verified:
+   `robot_base.PoseAbs()` after `setParent` moves by exactly the mechanism's joint delta
    on every axis) — no manual per-move frame-sync helper needed, and no need to probe the
    mechanism's joint→world formula yourself.
 
-   An earlier version of this pitfall claimed nesting a robot under a mechanism breaks
-   `SolveIK`/`MoveL` outright, even for `SolveIK(robot.Pose())` on the robot's own current pose.
-   Re-tested and traced to ground: that failure was the *same* missing-reference bug described in
-   `robodk-api`'s "Connect" pitfalls, not a mechanism-parenting limitation — `SolveIK` requires
-   the pose to already be flange-relative-to-robot-base unless you pass `tool=`/`reference=`
-   explicitly, and a robot mounted anywhere off world-identity (mechanism-parented or not) trips
-   this the same way. Once nested via `setParent`, `robot.SolveIK(...)` and live
+   **`SolveIK` returning no solution for a mounted robot — even for `SolveIK(robot.Pose())` on
+   its own current pose — is not a mechanism-parenting limitation.** It is the missing-reference
+   mistake in `robodk-api`'s Common Pitfall 13: `SolveIK` requires the pose to already be
+   flange-relative-to-robot-base unless you pass `tool=`/`reference=` explicitly, and a robot
+   mounted anywhere off world-identity (mechanism-parented or not) trips this the same way. Once nested via `setParent`, `robot.SolveIK(...)` and live
    `robot.MoveJ(...)`/`MoveL(...)` calls work fine as long as you follow the same rules any
    off-origin robot needs: call `robot.setPoseFrame(a_world_frame)` once so Cartesian pose Mats
    are interpreted in that frame, and if calling `SolveIK` directly (not through `MoveJ`/`MoveL`),
@@ -263,8 +263,8 @@ rail_mech.setJoints([1200])  # robot_base.PoseAbs() moves along with this
 - [ ] Repositioning a component only ever calls `frame.setPose(...)` — never a child item's pose,
       and never regenerates geometry to move something.
 - [ ] For `create_mechanism=True` components, drive `object_or_robot.setJoints(...)` (not
-      `frame`) — confirm it's a valid robot/mechanism item (`RDK.list_items --item-type robot`
-      will show it).
+      `frame`) — confirm it's a valid robot/mechanism item
+      (`RDK.ItemList(robolink.ITEM_TYPE_ROBOT)` includes it).
 - [ ] If a robot is meant to ride the mechanism (mounted on a rail/gantry/turntable), its base is
       parented directly under `object_or_robot` via `robot_base.setParent(object_or_robot)` (not
       `setParentStatic`), and `robot.setPoseFrame(...)` is set to a world/station frame so

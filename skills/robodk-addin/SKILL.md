@@ -1,7 +1,7 @@
 ---
 name: robodk-addin
 description: Create, edit, validate, package, inspect and extract RoboDK Add-ins (also called RoboDK Apps) — a folder of Python action scripts plus AppConfig.ini that adds menus, toolbar buttons, context-menu entries and settings dialogs to RoboDK, distributed as an .rdkp package. Use this skill whenever the user mentions RoboDK add-ins, RoboDK apps, .rdkp files, AppConfig.ini, the AppLoader or Add-in Manager, roboapps/AppSettings, or wants to add a button, menu, toolbar action, right-click action or custom UI to RoboDK, package/unpack an .rdkp, inspect an existing Add-in, or automate a RoboDK workflow that should be reusable from the RoboDK interface rather than run as a one-off script.
-version: 1.0.0
+version: 1.0.1
 author: RoboDK
 license: MIT
 platforms: [linux, windows, macos]
@@ -177,8 +177,10 @@ mechanical half (add `--prune` to drop orphan sections).
 
 ### 6. Test in RoboDK
 
-Put the folder in `Apps/` or link it from **Tools ➔ Add-in Manager ➔ Create
-Add-in ➔ Link to an existing Add-in**, enable it, then right-click ➔ **Reload**
+Put the folder in `Addins/` (`Apps/` only for a Classic App with no
+`manifest.xml` — see [Anatomy](#anatomy)) or link it from **Tools ➔ Add-in
+Manager ➔ Create Add-in ➔ Link to an existing Add-in**, enable it, then
+right-click ➔ **Reload**
 after any change to `AppConfig.ini` or when adding a script. RoboDK does not
 watch the folder. Script edits alone need no reload, since each click launches a
 fresh process.
@@ -251,6 +253,14 @@ RoboDK's Add-in Manager instead. This tool never writes that layer either:
 - **A settings dialog with stale dropdown contents.** `AppSettings.__init__`
   defines the defaults and is re-run for "restore defaults"; populate
   station-dependent choices in a separate method called from `ShowUI`.
+- **A dropdown setting that never remembers what the user picked.** A dropdown
+  is stored as `[selection, choices]`, and the dialog returns the *index* under
+  Qt but the *option name* under tkinter. Compare against an index alone and
+  every selection silently resets to the default. Resolve both forms — see
+  [actions.md](references/actions.md#dropdowns-the-two-traps).
+- **A new version's dropdown options don't appear.** The `choices` list is
+  pickled into the station along with the selection, so an existing station
+  restores the *old* list over your new one. Re-apply it after `Load()`.
 - **A hand-zipped `.rdkp` that RoboDK won't even list.** Zipping the App folder
   directly skips `_rels/.rels`, which RoboDK requires to locate the manifest —
   a missing file, not a malformed one, so nothing in `manifest.xml` itself

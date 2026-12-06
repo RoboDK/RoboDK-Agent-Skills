@@ -1,7 +1,7 @@
 ---
 name: robodk-station-audit
-description: Audit RoboDK stations for common structural mistakes.
-version: 1.0.0
+description: Audit a RoboDK station — the one open in RoboDK or a saved .rdk file — for objective structural mistakes and report them without changing anything; the same asset imported twice on top of itself, placeholder names like "Object 2" or "Frame 1", items left at the world origin or floating under the station root, different fixtures occupying the same space, ambiguous program names. Use when the user asks to check, review, inspect, validate or clean up a station or cell, asks whether a station or build is OK or clean, wants duplicates or clutter found, or after an agent has built or edited a station and before more automation runs on it. It does not verify reachability, collisions or cycle time.
+version: 1.1.0
 author: RoboDK
 license: MIT
 platforms: [linux, windows, macos]
@@ -29,10 +29,34 @@ Use when the user asks to:
 
 ## Prerequisites
 
-- RoboDK is installed.
-- If auditing the live station, RoboDK should be running and reachable through the RoboDK API bridge.
-- If auditing an offline artifact only, export the station to an inspectable form first and use this skill as the live follow-up.
-- Use `terminal` for bridge commands and `read_file` / `search_files` for supporting artifacts.
+- RoboDK is installed. The audit is simulation-only and read-only: it never connects to a real
+  robot and never edits the station.
+- **To audit the open station**, RoboDK is running with that station open. The auditor attaches
+  to it.
+- **To audit a saved file**, nothing needs to be running: `--open` starts a separate headless
+  RoboDK for the file and closes it afterwards, so the user's open RoboDK is not touched.
+- The auditor needs `robodk-api`'s bundled SDK and finds it by itself when the two skills sit
+  side by side, which is the normal layout.
+
+## Run the bundled auditor first
+
+`scripts/audit_station.py` already implements the whole Procedure below — one inventory pass, the
+duplicate/naming/structure/pose checks, and the `info`/`warn`/`likely bug` severities. Start there
+instead of re-deriving the checks, and extend it when a station needs something it doesn't cover.
+From this skill's folder:
+
+```bash
+python scripts/audit_station.py                              # audit the station open in RoboDK
+python scripts/audit_station.py --open path/to/station.rdk   # audit a saved file, headless
+python scripts/audit_station.py --json report.json           # machine-readable findings too
+```
+
+It exits `1` when anything is a `likely bug`, `0` otherwise, so it works as a build gate. It finds
+`robodk-api`'s bundled SDK itself via the sibling-skill layout — no `sys.path` setup needed.
+
+The first line it prints is the inventory size. **`inventory: 1 items` means the station is
+empty** — RoboDK had a different station open than you thought, or none — not that the station
+is clean.
 
 ## How to Run
 
@@ -44,21 +68,6 @@ Use when the user asks to:
    - layout/reachability warnings,
    - artifact hygiene issues.
 4. Report each finding with evidence and a severity: `info`, `warn`, or `likely bug`.
-
-## Run the bundled auditor first
-
-`scripts/audit_station.py` already implements the whole Procedure below — one inventory pass, the
-duplicate/naming/structure/pose checks, and the `info`/`warn`/`likely bug` severities. Start there
-instead of re-deriving the checks, and extend it when a station needs something it doesn't cover:
-
-```bash
-python scripts/audit_station.py                              # audit the open station
-python scripts/audit_station.py --open path/to/station.rdk   # open a file, then audit
-python scripts/audit_station.py --json report.json           # machine-readable findings too
-```
-
-It exits `1` when anything is a `likely bug`, `0` otherwise, so it works as a build gate. It finds
-`robodk-api`'s bundled SDK itself via the sibling-skill layout — no `sys.path` setup needed.
 
 Verified against a station with one planted defect per category: it flags a same-role robot
 imported twice 3 mm apart as `likely bug`, leaves a third copy 2.5 m away as `info` (intentional
@@ -76,8 +85,8 @@ repeat), warns on placeholder names and on an object left at the world origin, a
 ## Procedure
 
 1. **Inventory once**
-   - Use one bridge command or short `terminal` script to gather item name, type, parent, approximate world pose, and source path when available.
-   - If a saved station file exists, optionally export and inspect it first, then compare its item names with the live tree.
+   - Gather item name, type, parent and approximate world pose in a single pass over `RDK.ItemList()` — `inventory()` in `scripts/audit_station.py` does exactly this.
+   - To compare the open station with a saved file, run the auditor on each with `--json` and compare the two `items` lists.
 
 2. **Check for suspicious duplicates**
    - Do not flag repeated names alone.
@@ -113,6 +122,7 @@ repeat), warns on placeholder names and on an object left at the world origin, a
 - Do not confuse a repeated asset with a repeated role; two identical tables can be valid, two stacked imports at the same pose usually are not.
 - Do not hammer the API with repeated `ItemList` or pose reads.
 - Do not overclaim collisions or reachability unless you actually ran a verification pass.
+- Do not report an empty inventory as a clean station. One item is the station itself and nothing else.
 
 ## Verification
 
