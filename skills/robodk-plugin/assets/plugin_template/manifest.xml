@@ -1,0 +1,38 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!--
+  Add-in package metadata for a native Plug-in. Used when the plug-in is packed as an .rdkp
+  (RoboDK: Tools > Add-in Manager > Create Add-in). Not needed to build or to load by path.
+-->
+<packageManifest xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://schemas.robodk.com/package/2022/manifest" version="1.0">
+  <cp:coreProperties>
+    <cp:category>Plugin</cp:category>
+    <cp:contentStatus>Draft</cp:contentStatus>
+    <dc:creator>Your Company</dc:creator>
+    <dc:description>One sentence saying what this Plug-in adds to RoboDK.</dc:description>
+    <dc:identifier>com.example.plugin.plugintemplate</dc:identifier>
+    <cp:keywords/>
+    <dc:language>eng</dc:language>
+    <cp:lastModifiedBy>Your Company</cp:lastModifiedBy>
+    <cp:revision>1</cp:revision>
+    <dc:title>Plugin Template</dc:title>
+    <cp:version>1.0.0</cp:version>
+  </cp:coreProperties>
+  <extraProperties>
+    <website/>
+    <documentation/>
+    <repository/>
+    <company>Your Company</company>
+    <email/>
+  </extraProperties>
+  <assets>
+    <!--
+      One library per platform you built for; delete the lines for platforms you do not ship.
+      type="entrypoint" marks the file RoboDK loads on a machine matching cpu and system.
+      cpu: any | x86_64 | arm64      system: any | windows | linux | mac
+    -->
+    <asset cpu="x86_64" system="windows" type="entrypoint">/PluginTemplate.dll</asset>
+    <asset cpu="x86_64" system="linux" type="entrypoint">/libPluginTemplate.so</asset>
+    <asset cpu="any" system="mac" type="entrypoint">/libPluginTemplate.dylib</asset>
+    <asset cpu="any" system="any">/README.md</asset>
+  </assets>
+</packageManifest>

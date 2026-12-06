@@ -1,10 +1,8 @@
 """RoboDK install root / library path resolution — the single canonical location for this logic.
 
-Consolidated here from the skills that each used to keep their own copy (originally identical,
-then diverged once one of them was hand-simplified). `robodk-api` is the natural owner: it's the
-skill about the RoboDK SDK/install itself, not about any one caller of it. Callers import this
-module lazily — a normal package import first, then a fallback that walks up to find this repo's
-`skills/robodk-api/` directory — instead of defining these functions themselves.
+Import it from any tool that has to find a RoboDK install before it can connect, instead of
+hardcoding a path: a normal package import after `pip install .`, or by putting this skill's
+folder on sys.path.
 """
 from __future__ import annotations
 
@@ -57,7 +55,7 @@ def _robolink_root_candidate() -> Path | None:
     getPathRoboDK("Root") over guessing here — same registry/env-var detection, single source of
     truth, one less place to keep in sync. Returns None (not an error) if `robodk` isn't
     installed, which is expected: this module's whole job is helping locate/bootstrap a RoboDK
-    install before `robodk` is necessarily on PYTHONPATH (e.g. `linux_runtime.py` uses
+    install before `robodk` is necessarily on PYTHONPATH (a tool may call
     robodk_root_candidates() to find the install so it can put `<root>/Python` on sys.path in the
     first place — at that point `robodk.robolink` can't be imported yet)."""
     try:

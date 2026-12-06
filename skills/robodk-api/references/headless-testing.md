@@ -45,16 +45,16 @@ What that profile means, flag by flag:
 - `-SKIPINI` — skip the user's saved settings for a faster/cleaner startup.
 - `-Settings=LicenseLoad` — load the already-activated license despite `-SKIPINI` skipping the
   rest of the user's settings.
-- `-EXIT_LAST_COM` — close RoboDK automatically once the last API client disconnects. **Keep this
-  flag, but never rely on it alone** — verified on macOS: when a script raised an exception
-  partway through (before reaching a final `CloseRoboDK()` call), the headless `-NOUI` instance
-  was left running as an orphaned background process indefinitely, `-EXIT_LAST_COM`
-  notwithstanding. The `with robolink.Robolink() as RDK:` form above is what actually covers
-  this — `Robolink.__exit__` calls `CloseRoboDK()` even if the body raises. This applies to every
-  headless run, not just ones expected to succeed — a crashing script is exactly the case
-  `-EXIT_LAST_COM` was observed not to cover. Before assuming a prior run's instance is gone,
-  check for leftover processes (e.g. `ps aux | grep '[R]oboDK.*-NOUI'` on macOS/Linux) and close
-  any that turn up.
+- `-EXIT_LAST_COM` — close RoboDK automatically once the last API client disconnects. It does
+  cover a script that dies: a hard-killed script left no RoboDK behind on Windows (RoboDK 6.0.0)
+  or on macOS (RoboDK 6.2.2, gone within a second). **What it cannot cover is a script that never
+  ends.** Written without the `with` form, a script that raises an exception does not exit — the
+  thread relaying RoboDK's console output keeps it alive — so its connection stays open and
+  RoboDK keeps running beside it. That is the "orphaned instance" earlier versions of this file
+  blamed on the flag. `with robolink.Robolink() as RDK:` closes RoboDK even when the body raises,
+  which is why it is the form to use. Before assuming a prior run's instance is gone, check for
+  leftover processes (e.g. `ps aux | grep '[R]oboDK.*-NOUI'` on macOS/Linux) and close any that
+  turn up.
 - `-API_NODELAY` — set `TCP_NODELAY` on the API socket at connect time (`robolink.py` reads this
   flag into `self.NODELAY` before opening the socket). Disables Nagle's algorithm, trading a
   little extra resource use for lower per-call latency; the gain is most noticeable when the API
@@ -130,6 +130,20 @@ RDK = robolink.Robolink(close_std_out=print)  # or your own logging function
 
 Each line of RoboDK's console output is routed through the callback instead of inherited stdout
 — useful for capturing or filtering it programmatically.
+
+Two things to know before using either option:
+
+- **A callable also starts RoboDK with `-DEBUG`.** RoboDK then logs every API call and writes a
+  `RoboDK.debug.txt` file into the working directory. It is a way to capture output while
+  diagnosing, not the normal way to run.
+- **On macOS and Linux they need `robodk` 6.1.1 or newer.** With an older package,
+  `close_std_out=True`, a callable, and `args=["-DEBUG"]` all fail to launch RoboDK there
+  (`RoboDK Application not properly started`, then `BrokenPipeError`), and the script can hang
+  afterwards. The copy bundled with this skill is new enough; a pip-installed one may not be —
+  `robodk.__version__` tells (the attribute itself is new in 6.1.1).
+
+When this process launched RoboDK with `-NEWINSTANCE`, `RDK.PORT` is the port it listens on; see
+"Which port" in `SKILL.md` before trying to reach that instance from a second process.
 
 ## (B) Server/CI/container headless run (Linux)
 

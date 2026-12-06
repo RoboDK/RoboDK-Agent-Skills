@@ -423,7 +423,10 @@ optional keyboard `shortcut`.
 - **Capture date:** 2026-09-08
 - **Method:** launched RoboDK, connected via `robolink.Robolink()`, and ran the three
   introspection calls above, parsed per the "Return format" section.
-- **Counts:** 136 global commands, 58 item/station commands, 147 trigger actions.
+- **Counts:** 135 global commands, 57 item/station commands, 147 trigger actions (the header row
+  of each table is not counted).
+- **Re-checked:** 2026-12-06 against `RoboDK 64 bit v6.2.2.27040` — the names in all three
+  tables are unchanged.
 
 ### Refreshing this snapshot
 

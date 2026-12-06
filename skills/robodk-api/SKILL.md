@@ -1,14 +1,14 @@
 ---
 name: robodk-api
 description: Reference for writing, porting, or debugging application code against the RoboDK API — the Robolink/Item/Mat SDK for driving RoboDK from Python, TypeScript, C++, C#, MATLAB, C, or Visual Basic. Use when a user wants to write a script that connects to RoboDK, reads/writes item poses and joints, runs MoveJ/MoveL/MoveC, builds targets/frames/tools/programs, converts between Euler/pose conventions, or ports RoboDK API code from one language to another.
-version: 1.2.1
+version: 1.3.0
 author: RoboDK
 license: MIT
 platforms: [linux, windows, macos]
 metadata:
   tags: [robodk, api, sdk, python, typescript, c++, c#, matlab, offline-programming]
   category: software-development
-  related_skills: [robodk-addin, robodk-post-processor-builder, robodk-driver-builder, robodk-real-robot-control]
+  related_skills: [robodk-addin, robodk-plugin, robodk-post-processor-builder, robodk-driver-builder, robodk-real-robot-control]
 ---
 
 # RoboDK API Reference
@@ -91,6 +91,8 @@ import each other as `from robodk import robomath` (see `robodk/robolink.py`), s
 defeats the point. Worse, when a pip `robodk` is present the two forms load *different copies
 simultaneously*: your script gets the bundled `robomath` while `robolink` internally uses pip's,
 producing two unrelated `Mat`/`Robolink` classes with the same names and no error. Verified.
+From 6.1.1 on, `robodk.__version__` says which copy a script actually loaded (`import robodk`
+first) — print it when a script behaves as if it were running an older SDK.
 
 Inside RoboDK's own bundled Python interpreter, a plain `from robodk import ...` with no
 `sys.path` insert is fine — that interpreter always has a matching version on `PYTHONPATH`.
@@ -99,7 +101,15 @@ Inside RoboDK's own bundled Python interpreter, a plain `from robodk import ...`
 close_std_out=False, quit_on_close=False, com_object=None, skipstatus=False)`. Class constants
 worth knowing: `PORT_START = PORT_END = 20500`, `TIMEOUT = 10` (seconds), `SAFE_MODE` /
 `AUTO_UPDATE` (leave at defaults unless you're specifically debugging render/validation
-behavior).
+behavior), and `TIMEOUT_START = 60` — how long `Robolink()` waits for a RoboDK it launched to
+answer (6.1.1+; raise it when startup is slow, for example a network licence check).
+
+**Which port.** A plain `Robolink()` talks to port 20500. A launch with `-NEWINSTANCE` — which
+both `ROBODK_AI` profiles below imply — does not: the SDK picks a free port, starts RoboDK with
+`-PORT=<n>` and connects to that one. `RDK.PORT` tells you which. A second process that must
+reach the same instance needs the number: pass `Robolink(port=n)`, or set the `ROBODK_API_PORT`
+environment variable, which every `Robolink()` in that process then uses. Connecting to 20500
+instead reaches the user's own RoboDK if one is open, or starts another.
 
 **Closing the connection:** `Robolink` supports the context-manager protocol — always prefer
 `with robolink.Robolink(...) as RDK:` over a manual `try`/`except`/`finally` around
@@ -157,7 +167,8 @@ callable form: **`references/headless-testing.md`**.
 ### Don't leave RoboDK running
 
 `with robolink.Robolink() as RDK:` plus a `ROBODK_AI` profile cleans up reliably. Measured on
-Windows + RoboDK 6.0.0, counting surviving processes afterwards:
+Windows + RoboDK 6.0.0, counting surviving processes afterwards (the hard-kill case was repeated
+on macOS + RoboDK 6.2.2: gone within a second):
 
 | How the script ended | RoboDK left running |
 |---|---|
@@ -173,8 +184,9 @@ API connection drops, which covers crashes and kills too. So the rule is simply 
 Deliberately omitting `-EXIT_LAST_COM` — the only way to keep one instance alive across several
 separate processes, which a per-command CLI bridge needs — opts out of all of that. Nothing will
 ever close that instance; close it explicitly when the task ends (`RDK.CloseRoboDK()`). A leaked
-instance keeps its port bound, so the next launch silently picks a different port and looks
-unreachable.
+instance keeps running on the port it was given, while each new launch gets a port of its own
+(see "Which port", above) — so nothing reconnects to the leaked one by accident, and nothing
+closes it either.
 
 Two ways a script can hang that look like RoboDK being slow, both verified:
 
@@ -183,8 +195,9 @@ Two ways a script can hang that look like RoboDK being slow, both verified:
   blocks past its timeout even though the launcher script itself finished. Launch with
   `stdout=subprocess.DEVNULL` (and poll the port) whenever RoboDK is meant to outlive the call.
 - **A plain `Robolink()` with no context manager can stop your own script exiting**, because the
-  connection's stdout-reader thread stays alive. Another reason to prefer the `with` form even
-  for a short script.
+  connection's stdout-reader thread stays alive. An uncaught exception in such a script leaves
+  both the script and its RoboDK running (observed on macOS: the script was still there a minute
+  later). Another reason to prefer the `with` form even for a short script.
 
 ### Find items
 
@@ -208,9 +221,12 @@ Two ways a script can hang that look like RoboDK being slow, both verified:
   were given` otherwise, verified), translation in millimeters, angles in **radians**. Both are
   the same as: `transl(x,y,z) * rotx(rx) * roty(ry) * rotz(rz)` (with `rx,ry,rz` in radians either way internally).
 - Decompose: `Pose_2_TxyzRxyz(pose)` → **x,y,z in millimeters and rx,ry,rz in radians**. 
-- Vendor round-trips exist both ways: `Pose_2_KUKA` / `KUKA_2_Pose`, `_2_Fanuc`, `_2_Motoman`,
-  `_2_ABB`, `_2_UR`, `_2_Staubli`, `_2_Adept`, `_2_Nachi`, `_2_Comau`, `_2_Catia`, `_2_Techman`.
-  Each encodes a different Euler-angle convention — don't assume they're interchangeable.
+- Vendor conversions come in pairs — `Pose_2_KUKA` / `KUKA_2_Pose`, and the same for Fanuc,
+  Motoman, UR, Staubli, Adept, Nachi, Comau and Techman. **ABB and Catia are one-way:**
+  `Pose_2_ABB` and `Pose_2_Catia` exist, `ABB_2_Pose` and `Catia_2_Pose` do not. For an ABB
+  target, build the pose with `quaternion_2_pose([q1, q2, q3, q4])` and set its position with
+  `.setPos([x, y, z])`. Each function encodes a different angle convention — don't assume
+  they're interchangeable.
 - `Mat.Pos()`, `.setPos()`, `.VX()/.VY()/.VZ()` (axis vectors), `.inv()`/`.invH()` (homogeneous
   inverse), `.eye(4)` (identity).
 - Relative translations: any frame or item can be translated using its relative coordinate system by [x,y,z] mm using this formula: `frame.setPose(frame.Pose() * transl(x,y,z))`.
@@ -278,8 +294,9 @@ listed here once and for all. Query them live instead of guessing a name:
   station commands.
 - `RDK.Command("TriggerAction", "")` → valid trigger-action strings (undocumented elsewhere).
 
-**`references/command-discovery.md`** has a full captured snapshot of all three tables (136
-global commands, 58 item/station commands, 147 trigger actions, as of RoboDK v6.0.7.26935) plus
+**`references/command-discovery.md`** has a full captured snapshot of all three tables (135
+global commands, 57 item/station commands, 147 trigger actions; captured on RoboDK v6.0.7 and
+identical on v6.2.2) plus
 the parsing recipe and refresh instructions. Reach for it whenever you (or another skill built on
 top of this one) need a command/parameter that isn't a named method — check the table first,
 query live to confirm on a different RoboDK version, and don't invent a plausible-looking name.
@@ -340,8 +357,9 @@ All of the following are published, public docs — no local checkout needed:
   this skill. Reach for it — and for `robodk-post-processor-builder` — once you're past "the
   simulation moves correctly" and into "the generated `.src`/`.mod`/`.ls` file is wrong."
   https://robodk.com/doc/en/PythonAPI/postprocessor.html
-- **RoboDK Plug-In interface** (distinct from this client API — for code that runs *inside*
-  RoboDK rather than connecting to it over the socket):
+- **RoboDK Plug-In interface** (distinct from this client API — for C++/Qt code that runs
+  *inside* RoboDK rather than connecting to it over the socket; `robodk-plugin` covers writing
+  one, and when it is worth it over a script or a Python Add-in):
   [`C++/PluginApiExample/`](https://github.com/RoboDK/RoboDK-API/tree/master/C%2B%2B/PluginApiExample),
   https://robodk.com/doc/en/PlugIns/index.html.
 
@@ -396,6 +414,12 @@ All of the following are published, public docs — no local checkout needed:
     pose in station coordinates. `MoveJ`/`MoveL` apply the active tool and frame themselves, so
     the same pose can move correctly and still "fail" `SolveIK`. `SolveFK` mirrors this: without
     `tool`/`reference` it returns the flange relative to the base.
+14. **RoboDK closing or crashing in the middle of a call.** From `robodk` 6.1.1 every API call
+    raises `ConnectionError` when the connection is lost. With an older package on macOS or
+    Linux, a call that was waiting for a reply could instead spin at 100% CPU forever — if a
+    script "hangs" right after RoboDK disappeared, check `robodk.__version__` before debugging
+    the script. A call that blocks while RoboDK is alive and busy is a different matter and
+    still has no timeout.
 
 ## Bundled files
 
@@ -421,25 +445,19 @@ All of the following are published, public docs — no local checkout needed:
   an exact signature/docstring instead of trusting the summary above or `api-surface.md`. See
   `assets/robodk-api/SNAPSHOT.md` for the source version/commit and how to refresh it.
   **This is a live runtime dependency, not just a read-only reference** — it pins a known-good
-  release (6.0.2, the first with context-manager support and `ROBODK_AI`) instead of trusting
-  whatever `robodk` version an environment happens to have installed. Other skills in this repo
-  also fall back to this copy (by walking up to find this repo's `skills/robodk-api/` directory)
-  when a found RoboDK install has no `robodk` package of its own. Keep it refreshed rather than
-  letting it drift stale.
-- `robodk_api/paths.py` — installable Python module (`pip install .` from this skill folder, or
-  imported directly by other skills in this repo without installing) holding the single canonical
-  implementation of RoboDK install-root/library-path resolution:
-  `robodk_root_candidates()`/`resolve_robodk_root()`/`resolve_robodk_library_dir()`. Other skills
-  in this repo import this module (a normal package import first, then a fallback that walks up
-  to find this repo's `skills/robodk-api/` directory) instead of keeping their own copies — see
-  this skill's own `README.md`.
+  release (currently 6.1.1; 6.0.2 was the first with context-manager support and `ROBODK_AI`)
+  instead of trusting whatever `robodk` version an environment happens to have installed. The
+  scripts of other skills load this copy too: they look for a sibling
+  `robodk-api/assets/robodk-api/` folder. Keep it refreshed rather than letting it drift stale.
+- `robodk_api/paths.py` — a small importable module (`pip install .` from this skill folder)
+  that finds a RoboDK install and its Library folder on Windows, macOS and Linux:
+  `robodk_root_candidates()`/`resolve_robodk_root()`/`resolve_robodk_library_dir()`. Use it,
+  rather than a hardcoded path, in a tool that has to locate RoboDK before it can connect.
+  Nothing in this file depends on it — see this skill's own `README.md`.
 
-Everything above is self-contained (no dependency on files outside this skill folder) — safe
-to move this whole `robodk-api/` folder to another repo, though any other skill that depends on it
-then needs `robodk_api/paths.py` (and, for the bundled-`robolink` fallback, `assets/robodk-api/`)
-installed or reachable by walking up to a `skills/robodk-api/` directory to keep resolving
-RoboDK's install root. Example
-*code* still lives only in
+Everything above is self-contained (no dependency on files outside this skill folder). Because
+other skills' scripts find the bundled SDK through a sibling `robodk-api/assets/robodk-api/`
+folder, keep this folder's name and layout if you move it. Example *code* still lives only in
 the [`Python/Examples/`](https://github.com/RoboDK/RoboDK-API/tree/master/Python/Examples) folder
 of the RoboDK-API repo itself (linked above), not duplicated here — only the importable package
 source is bundled.

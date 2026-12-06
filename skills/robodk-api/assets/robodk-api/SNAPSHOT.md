@@ -4,17 +4,19 @@ This folder is a verbatim copy of the `robodk` package — the reference-impleme
 package (`pip install robodk`), developed in the [RoboDK-API](https://github.com/RoboDK/RoboDK-API)
 repo.
 
-- **Package version:** 6.0.2
-- **Source:** the official PyPI release (`robodk-6.0.2-py3-none-any.whl`), extracted verbatim
+- **Package version:** 6.1.1
+- **Source:** the official PyPI release (`robodk-6.1.1-py3-none-any.whl`), extracted verbatim.
+  Also byte-identical to `Python/robodk/` in the RoboDK-API repository at the merge of its
+  pull request #201 (commit `3698c58`)
 - **Upstream license:** Apache-2.0 (per the wheel's own metadata) — not this repo's MIT
-- **Snapshot date:** 2026-10-05
+- **Snapshot date:** 2026-12-06 (previous snapshot: 6.0.2, taken 2026-10-05)
 - **Files:** `__init__.py`, `robolink.py`, `robomath.py`, `robodialogs.py`, `robofileio.py`,
   `roboapps.py`, `robolinkutils.py` — unmodified from source, no build artifacts/tests/examples.
 
-All seven files are byte-identical to the released 6.0.2 wheel. Verify with:
+All seven files are byte-identical to the released 6.1.1 wheel. Verify with:
 
 ```bash
-pip download robodk==6.0.2 --no-deps -d /tmp/rdk && unzip -o -q /tmp/rdk/robodk-*.whl -d /tmp/rdk/x
+pip download robodk==6.1.1 --no-deps -d /tmp/rdk && unzip -o -q /tmp/rdk/robodk-*.whl -d /tmp/rdk/x
 for f in __init__ robolink robomath robodialogs robofileio roboapps robolinkutils; do
   cmp /tmp/rdk/x/robodk/$f.py robodk/$f.py && echo "OK $f"
 done
@@ -30,6 +32,27 @@ It also pins a known-good version. An arbitrary environment may have an older `p
 first on `sys.path` (6.0.1 and earlier have no `Robolink.__enter__`/`__exit__` and no `ROBODK_AI`
 support), which is why the skills prepend this directory rather than importing whatever is
 installed.
+
+## What changed from 6.0.2 to 6.1.1
+
+- **Launching RoboDK on macOS and Linux** (6.1.1): `close_std_out=True`, a callable
+  `close_std_out` and `args=["-DEBUG"]` used to kill or fail to reach the RoboDK they launched.
+  After launching, `Connect()` now retries until RoboDK answers or `TIMEOUT_START` (new, 60 s)
+  expires.
+- **A lost connection raises `ConnectionError`** (6.1.1) in every receive function. Before, a
+  reply that never came could spin forever on macOS and Linux.
+- **`import_install()`** (6.1.0, 6.1.1): works on macOS and Linux (it could not start pip
+  there), makes a freshly installed package importable without a restart, and on Windows raises
+  `ImportError` instead of crashing when a module needs a newer Microsoft C runtime than the one
+  PySide2 loaded.
+- **`robodk.__version__`** (6.1.1) — the package can now say which version it is, also when it
+  was not installed with pip, as here.
+- **Requires Python 3.6** (6.1.1). It always did; the metadata said 3.5.
+- `robodialogs.py` / `roboapps.py` (6.1.0): prefer PySide6, keep PySide2 and tkinter as
+  fallbacks, and choose the Qt binding on first use rather than at import.
+- `robofileio.py` (6.1.0): adds SFTP and FTPS transfers.
+- `robomath.py`, `robolinkutils.py`: unchanged. The API surface (`Robolink`, `Item`, `Mat`) and
+  `ROBODK_AI` handling are unchanged.
 
 ## Refreshing this snapshot
 

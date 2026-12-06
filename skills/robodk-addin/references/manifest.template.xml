@@ -7,7 +7,7 @@
   core_properties.xml. RoboDK's loader accepts either layout for an unpacked
   (development) Add-in folder, so during development you only need to
   maintain this one file. The packaged .rdkp still ships two separate OPC
-  parts either way -- `robodk_addin.py sync`/`package` split this back out
+  parts either way: `robodk_addin.py sync`/`package` split this back out
   automatically, along with _rels/.rels and [Content_Types].xml.
 
   See references/packaging.md for the full field reference and
@@ -15,7 +15,7 @@
   via the AppConfig asset below.
 
   Replace every ALL_CAPS placeholder. Delete the <dependencies> block and the
-  commented-out per-platform <asset> lines if you don't need them -- an
+  commented-out per-platform <asset> lines if you don't need them. An
   Add-in with an empty <dependencies> and every asset cpu="any" system="any"
   is the common case, not a shortcut.
 -->
@@ -27,7 +27,7 @@
 
   <!-- Package identity (Dublin Core / OPC core properties) -->
   <cp:coreProperties>
-    <cp:category>Application</cp:category> <!-- Application | Plugin | PostProcessor | RobotDriver | Library -->
+    <cp:category>Application</cp:category> <!-- Application | Plugin | Robot Driver | Post Processor | Language | Bundle | Deploy: exact strings, spaces included -->
     <dc:identifier>com.YOURCOMPANY.app.YOURAPPNAME</dc:identifier> <!-- reverse-domain, unique, lowercase; never change once published -->
     <dc:title>YOUR APP DISPLAY NAME</dc:title>
     <cp:version>1.0.0</cp:version> <!-- major.minor.patch; keep in step with Version= in AppConfig.ini -->
@@ -55,7 +55,7 @@
   <!--
     Optional: gate install on an exact RoboDK/Qt version, OS, CPU architecture,
     or a file's presence/version/timestamp. Delete this whole block if you
-    don't need it -- most published Apps do. See packaging.md#dependencies
+    don't need it; most published Apps do. See packaging.md#dependencies
     for every `type`/attribute combination.
   -->
   <!--
@@ -70,7 +70,7 @@
   <!--
     Installed files: one <asset> per file actually shipped, path prefixed
     with the App folder name. `robodk_addin.py sync` keeps this list in step
-    with disk -- hand-edit only if you are not using that tool.
+    with disk. Hand-edit only if you are not using that tool.
   -->
   <assets>
     <asset cpu="any" system="any" target="$(SourcePath)">/YourAppFolder/AppConfig.ini</asset>
@@ -80,7 +80,7 @@
     <asset cpu="any" system="any" target="$(SourcePath)">/YourAppFolder/README.md</asset>
 
     <!--
-      Per-platform binary example -- a compiled helper .exe, a vendored
+      Per-platform binary example: a compiled helper .exe, a vendored
       .dll/.so/.dylib a script loads via ctypes, or a native RoboDK Plugin.
       One <asset> per platform; the loadable one per cpu/system pair is
       marked type="entrypoint" so RoboDK knows which file to load.

@@ -9,7 +9,9 @@ Checks, per skill:
   - frontmatter `name` is present and matches the directory name
   - frontmatter `description` is present and non-trivial
   - every `related_skills` entry names a skill that exists
-  - relative Markdown links ([text](path)) point at a file that exists
+  - relative Markdown links ([text](path)) point at a file that exists. Links shown as code
+    (inline or in a fenced block) are examples and are not checked, nor are *.template.md
+    files, whose links are placeholders by design
   - no hardcoded personal/machine-specific absolute paths (/home/<user>/..., /Users/<user>/...,
     C:\\Users\\<user>\\...)
 
@@ -33,6 +35,7 @@ FRONTMATTER_RE = re.compile(r"^---\n(.*?)\n---\n", re.DOTALL)
 RELATED_RE = re.compile(r"^\s+related_skills:\s*\[(.*?)\]\s*$", re.MULTILINE)
 # [text](target) -- target without spaces; images too. External and in-page links are skipped.
 MD_LINK_RE = re.compile(r"\]\(([^)\s]+)\)")
+INLINE_CODE_RE = re.compile(r"`[^`]*`")
 EXTERNAL_LINK_RE = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|#)", re.IGNORECASE)
 # A personal home directory: write these `~`-relative instead.
 PERSONAL_PATH_RE = re.compile(
@@ -114,13 +117,20 @@ def check_skill(skill_dir: Path, known_skills: set[str]) -> list[str]:
     for md_file in sorted(skill_dir.rglob("*.md")):
         rel = md_file.relative_to(REPO_ROOT)
         content = md_file.read_text(encoding="utf-8", errors="replace")
+        check_links = not md_file.name.endswith(".template.md")
+        in_fence = False
         for lineno, line in enumerate(content.splitlines(), start=1):
             if PERSONAL_PATH_RE.search(line):
                 errors.append(
                     f"{rel}:{lineno}: hardcoded personal path - use `~` "
                     f"(home-relative) instead: {line.strip()[:100]}"
                 )
-            for target in MD_LINK_RE.findall(line):
+            if line.lstrip().startswith(("```", "~~~")):
+                in_fence = not in_fence
+                continue
+            if in_fence or not check_links:
+                continue
+            for target in MD_LINK_RE.findall(INLINE_CODE_RE.sub("", line)):
                 if EXTERNAL_LINK_RE.match(target):
                     continue
                 path = unquote(target.split("#", 1)[0])

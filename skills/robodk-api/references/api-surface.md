@@ -200,7 +200,7 @@ display_type=..., timeout=-1)`.
 
 **Vendor Euler-convention round-trips** (`Pose_2_X` / `X_2_Pose` pairs — each a distinct
 convention, not interchangeable): `Staubli`, `Motoman`, `Fanuc`, `Techman`, `KUKA`, `Adept`,
-`Catia` (one-way), `Comau`, `Nachi`, `ABB`, `UR`.
+`Catia` (one-way: no `Catia_2_Pose`), `Comau`, `Nachi`, `ABB` (one-way: no `ABB_2_Pose`), `UR`.
 
 **Matrix/vector ops**
 `Mat.copy()`, `.tr()` (transpose), `.inv()`, `.invH()` (homogeneous inverse), `.Pos()`,

@@ -1,14 +1,14 @@
 ---
 name: robodk-addin
-description: Create, edit, validate, package, inspect and extract RoboDK Add-ins (also called RoboDK Apps) — a folder of Python action scripts plus AppConfig.ini that adds menus, toolbar buttons, context-menu entries and settings dialogs to RoboDK, distributed as an .rdkp package. Use this skill whenever the user mentions RoboDK add-ins, RoboDK apps, .rdkp files, AppConfig.ini, the AppLoader or Add-in Manager, roboapps/AppSettings, or wants to add a button, menu, toolbar action, right-click action or custom UI to RoboDK, package/unpack an .rdkp, inspect an existing Add-in, or automate a RoboDK workflow that should be reusable from the RoboDK interface rather than run as a one-off script.
-version: 1.0.1
+description: Create, edit, validate, package, inspect and extract RoboDK Add-ins (also called RoboDK Apps) — a folder of Python action scripts plus AppConfig.ini that adds menus, toolbar buttons, context-menu entries and settings dialogs to RoboDK, distributed as an .rdkp package. Use this skill whenever the user mentions RoboDK add-ins, RoboDK apps, .rdkp files, AppConfig.ini, the AppLoader or Add-in Manager, roboapps/AppSettings, or wants to add a button, menu, toolbar action, right-click action or custom UI to RoboDK, package/unpack an .rdkp, inspect an existing Add-in, or automate a RoboDK workflow that should be reusable from the RoboDK interface rather than run as a one-off script. A Python Add-in is the right way to start almost every time; a native C++/Qt Plug-in (robodk-plugin) is only for when API speed or deeper UI integration demands it.
+version: 1.1.0
 author: RoboDK
 license: MIT
 platforms: [linux, windows, macos]
 metadata:
   tags: [robodk, addin, app, plugin, ui, packaging]
   category: software-development
-  related_skills: [robodk-api]
+  related_skills: [robodk-api, robodk-plugin]
 ---
 
 # Building RoboDK Add-ins
@@ -26,6 +26,31 @@ The whole system rests on a few conventions rather than a framework, so most
 problems are convention problems: a script in the wrong place, a `Checkable` flag
 that disagrees with the script body, a missing `runmain()`. Work through the
 structure below and use `scripts/robodk_addin.py check` to catch the rest.
+
+## App or Plug-in?
+
+RoboDK can be extended two ways, and this skill is about the first:
+
+- **A Python Add-in (an App)** — scripts RoboDK launches as separate processes. No compiler,
+  one package for every operating system, unaffected by RoboDK updates, and a bug ends one
+  script rather than RoboDK. **Start here.** It covers menus, toolbar buttons, context-menu
+  entries, dialogs, settings and any automation the RoboDK API can do.
+- **A native Plug-in** — a C++/Qt library loaded into RoboDK itself. That is the
+  `robodk-plugin` skill, and it is worth its cost in only two cases: the work makes so many API
+  calls that the socket round trip per call (tens of microseconds) dominates, or the UI needs
+  something a separate process cannot do, such as drawing in the 3D view or reacting to
+  RoboDK's render and move events.
+
+Do not move to C++ at the first sign of slowness. Wrap bulk edits in `RDK.Render(False)` …
+`RDK.Render(True)` and replace loops of single calls with one batched call first. If a hot loop
+remains, keep the Add-in and hand only that loop to a small Plug-in:
+
+```python
+result = RDK.PluginCommand("Weld Seam Finder", "FindSeams", part.Name())   # see robodk-plugin
+```
+
+The Add-in keeps the user interface and the settings; the Plug-in has no UI to maintain. Both
+ship the same way, as an `.rdkp` package — see [references/packaging.md](references/packaging.md).
 
 ## Anatomy
 

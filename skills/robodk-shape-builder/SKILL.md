@@ -1,7 +1,7 @@
 ---
 name: robodk-shape-builder
 description: Build parametric RoboDK visual components — primitives (box, sphere, cone), fixtures (table, pedestal, fence), and mechanisms (conveyor, linear rail, T-bot/H-bot gantry, 1/2/3-axis turntable/positioner) — using RoboDK's own bundled Components Add-in library instead of hand-rolled mesh geometry. Use whenever a station needs one of these shapes; prefer this over generating raw triangle meshes for anything it covers.
-version: 1.1.1
+version: 1.1.2
 author: RoboDK
 license: Proprietary — All Rights Reserved, Copyright RoboDK Global, SLU (see LICENSE.md in this skill folder; NOT MIT like the rest of this repo)
 platforms: [linux, windows, macos]
@@ -104,10 +104,9 @@ it's missing and can't be installed on the fly. Install it ahead of time:
 pip install pymeshlab
 ```
 
-Don't rely on the auto-installer succeeding — verified broken: `robodk`'s `import_install`
-passes `subprocess.Popen` a command *string* without `shell=True`, where `Popen` expects a list,
-so it may throw `FileNotFoundError` instead of installing anything. If `import shapetools` fails
-on `pymeshlab`, install it manually first.
+Don't rely on the auto-installer: it needs network access at import time, and with a `robodk`
+package older than 6.1.1 it cannot install anything on macOS or Linux (it raises instead of
+starting pip). If `import shapetools` fails on `pymeshlab`, install it manually first.
 
 ## API Reference
 

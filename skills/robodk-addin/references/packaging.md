@@ -25,7 +25,7 @@ literal strings the loader matches, spaces included:
 | `category` string | What it is |
 | --- | --- |
 | `Application` | An App: Python scripts (and optionally `.exe`) plus `AppConfig.ini`, adding toolbar/menu/context-menu entries — what this skill is mainly about |
-| `Plugin` | A native dynamic library (`.dll`/`.so`/`.dylib`) loaded into the RoboDK process itself, for changes an App can't make |
+| `Plugin` | A native dynamic library (`.dll`/`.so`/`.dylib`) loaded into the RoboDK process itself, for changes an App can't make — written and built with the `robodk-plugin` skill |
 | `Robot Driver` | A Python script or executable connecting RoboDK to a specific robot controller |
 | `Post Processor` | A Python script generating robot-specific program code (KRL, RAPID, …) |
 | `Language` | A Qt `.qm` translation file |
@@ -187,7 +187,10 @@ Field notes:
 A compiled/native package (a RoboDK Plugin rather than a Python App, but the
 same `<assets>` mechanism applies to any Add-in that bundles a
 platform-specific binary — a helper `.exe`, a vendored `.pyd`/`.so` a script
-loads via `ctypes`) targets one binary per platform this way:
+loads via `ctypes`) targets one binary per platform this way. Writing and
+building the Plugin itself, and how RoboDK picks the entry point on each
+machine, is covered by the `robodk-plugin` skill
+(`references/build-and-test.md`, "Packaging"):
 
 ```xml
 <assets>
