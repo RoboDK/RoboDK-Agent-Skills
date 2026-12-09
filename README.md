@@ -28,6 +28,7 @@ RoboDK Agent Skills teach AI agents such as Claude Code how to work with
 | [`robodk-driver-builder`](skills/robodk-driver-builder/) | Write, port, or debug a RoboDK robot driver — the program behind Online Programming that drives a real controller live. |
 | [`robodk-addin`](skills/robodk-addin/) | Create, validate, and package RoboDK Add-ins (Apps): menus, toolbar buttons, context-menu actions, settings dialogs, `.rdkp` packages. Python, and the way to start. |
 | [`robodk-plugin`](skills/robodk-plugin/) | Build, load, and test a native C++/Qt Plug-in — a library that runs inside RoboDK. For when a Python Add-in is not enough: API calls in microseconds, or drawing in the 3D view and reacting to RoboDK's events. |
+| [`robodk-custom-kinematics`](skills/robodk-custom-kinematics/) | Write, build and test a custom robot kinematics library — the C exports (`SolveFK`, `SolveIK`, …) in RoboDK's `robotextensions` folder that replace RoboDK's solver for one robot. Includes a project template and a test harness. |
 | [`robodk-real-robot-control`](skills/robodk-real-robot-control/) | Move a **real, physical robot** through RoboDK's drivers. The only skill here that touches hardware — every other one is simulation-only by design. Read [SECURITY.md](SECURITY.md) first. |
 
 Each skill's `SKILL.md` documents when to use it, the exact commands and API calls, and the

@@ -8,7 +8,7 @@ platforms: [linux, windows, macos]
 metadata:
   tags: [robodk, plugin, plug-in, c++, qt, native, performance, ui]
   category: software-development
-  related_skills: [robodk-addin, robodk-api]
+  related_skills: [robodk-addin, robodk-api, robodk-custom-kinematics]
 ---
 
 # RoboDK Plug-ins (native C++/Qt)
@@ -142,6 +142,9 @@ inspect the result (`robodk_addin.py inspect`) belong to `robodk-addin` — see 
 
 - **Reaching for a Plug-in first.** See the top of this file. A request for "a button that does
   X" is a Python Add-in even when the user says "plugin" loosely — ask which they mean.
+- **Confusing a Plug-in with a custom kinematics library.** "Make RoboDK solve this robot like
+  the controller" is not `IAppRoboDK`: it is a plain C library of `SolveFK`/`SolveIK` exports in
+  RoboDK's `robotextensions/` folder, with no Qt — `robodk-custom-kinematics`.
 - **RoboDK refuses the library and says little.** Wrong Qt version, wrong compiler, a debug
   build in a release RoboDK, or a different CPU architecture. RoboDK's console output names the
   reason (`load_plugin.py` shows it); the fix is in the build, not in the code.
