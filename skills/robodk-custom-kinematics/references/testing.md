@@ -69,18 +69,31 @@ reachable pose.
 ## 2. Live check through the RoboDK API
 
 ```bash
-py assets/test_harness/robodk_live_check.py --robot "Fanuc CRX-10iA" --samples 200
+py assets/test_harness/robodk_live_check.py --robot "Kassow Robots KR1018" --library kassow --compare-default
+py assets/test_harness/robodk_live_check.py --robot "Fanuc CRX-10iA" --samples 200     # as linked now (GUI or saved)
+py assets/test_harness/robodk_live_check.py --robot "Fanuc CRX-10iA" --unlink          # back to RoboDK's kinematics
 ```
 
-With the library installed and linked, the script samples joints inside the limits, runs
-`robot.SolveFK` ➔ `robot.SolveIK_All` ➔ `robot.SolveFK` through the API and reports any
-solution that does not map back onto its pose, or a sample whose original joints are not among
-the solutions. It exits non-zero on any failure.
+With RoboDK running and the library in `robotextensions/`, the script:
 
-What it cannot tell you: whether a given call went through your library or RoboDK's own solver
-(a function returning -1 is transparent). To see the library at work, build it once with the
-debug macro and run RoboDK from a console (Linux/macOS), or make its answer recognisably
-different (number of solutions, a known posture) and check that.
+1. `--library NAME` (RoboDK 6.2.5+): links it with `robot.setParam("KinematicsLibrary", NAME)`
+   and stops with RoboDK's answer if it is not `OK` (`Library not found`: wrong name, extension
+   included, or copied after RoboDK started), then reads the link back. On an older RoboDK it
+   refuses `--library`, `--compare-default` and `--unlink` with a message instead of silently
+   testing the wrong solver.
+2. Samples joints inside the limits (`--samples`, `--seed`, `--margin`), runs `SolveFK` ➔
+   `SolveIK_All` ➔ `SolveFK` and reports any solution that does not map back onto its pose
+   (`--tol-mm`, `--tol-deg`), or a sample whose original joints are not among the solutions.
+   Exit code 1 on any failure.
+3. `--compare-default`: runs the same samples with `KinematicsLibrary = Default` and prints how
+   many samples got a different answer (number of solutions, or a solution without a match).
+   This is the proof that the library is in use — a library whose functions all return -1, or
+   whose model equals RoboDK's, shows 0 differences. The original link is restored at the end.
+
+Measured on RoboDK 6.2.5 (build 27101): the FANUC CRX-10iA-Custom model answers 8 solutions
+with `crx_kinematics0` and 1 with `Default`; the official sample's placeholder IK answers 2
+(wrong) solutions, so every sample fails — which is how you see that a link works; Kassow's
+KR1018 answers 1 solution with `kassow`, and the link survives saving and reloading the station.
 
 The CRX library goes one step further for its own tests: it starts a hidden RoboDK
 (`Robolink(args=["/NOSPLASH", "/NOSHOW", "/NEWINSTANCE"])`), compares the freshly built DLL with

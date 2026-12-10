@@ -73,16 +73,40 @@ through the library's own path ([ptr-robot-caveat.md](ptr-robot-caveat.md#model-
 
 ## Linking the library to a robot
 
+The link is per robot item: two robots of the same model each need it. It is saved with the
+station, or with the robot (**File ➔ Save item**) to carry it in the `.robot` file.
+
+### From the API (RoboDK 6.2.5 and later)
+
+The robot parameter `KinematicsLibrary` takes the file name **without extension** (the same
+call works on every platform) and looks it up in RoboDK's `robotextensions` folder, which is read
+when RoboDK starts:
+
+```python
+answer = robot.setParam("KinematicsLibrary", "kassow")   # "OK" — or "Library not found", link unchanged
+robot.setParam("KinematicsLibrary", "")                  # reads it back: "kassow"; "Default" when none
+robot.setParam("KinematicsLibrary", "Default")           # "OK": RoboDK's own kinematics again
+```
+
+```cpp
+QString answer = robot->setParam("KinematicsLibrary", "kassow");   // C++ API and Plug-in interface alike
+```
+
+Verified on RoboDK 6.2.5 (build 27101): the answer strings above, immediate effect
+(`SolveIK_All` changes in the same session, no restart), and the link surviving a station save
+and reload. `getParam("KinematicsLibrary")` is **not** the reader — it returns empty bytes; read
+with `setParam` and an empty value. Before 6.2.5 the parameter is unknown and the call is silently
+ignored: check `rdk.Version()` first.
+
+### In the GUI
+
 1. Double-click the robot in the station tree.
 2. **Parameters**.
 3. Under **Robot Kinematics**, click **Options**.
 4. **Select Library**, pick the file.
-5. Save the station — or the robot (**File ➔ Save item**) to carry the link in the `.robot` file.
+5. Save the station or the robot.
 
-This is per robot item: two robots of the same model each need the link. The documentation page
-for this dialog is https://robodk.com/doc/en/PlugIns/index.html#LinkKinematics. No command-line
-flag or API call to set the link is documented; if one is needed, ask RoboDK rather than
-guessing a parameter name.
+The documentation page for this dialog is https://robodk.com/doc/en/PlugIns/index.html#LinkKinematics.
 
 ## Debug tracing
 

@@ -1,6 +1,6 @@
 ---
 name: robodk-custom-kinematics
-description: Write, build, test and debug a RoboDK custom robot kinematics library — the shared library (.dll, .so, .dylib) RoboDK loads from its robotextensions folder, exporting SolveFK, SolveFK_CAD, SolveIK and Joints2Config as plain C functions so RoboDK uses your forward/inverse kinematics for one robot instead of its own solver (non-spherical wrists, 7-axis arms, gantries, controller-exact solutions). Use when the user mentions custom kinematics, a kinematics DLL or library for RoboDK, robotextensions, samplekinematics, ptr_robot, "Select Library" under Robot Kinematics, SolveIK/SolveFK exports, or a robot that RoboDK's solver gets wrong. Not for a C++/Qt Plug-in implementing IAppRoboDK (robodk-plugin, a different interface loaded from a different folder) and not for deriving a DH table or building a .robot mechanism, which is robot modelling, not a solver library.
+description: Write, build, test and debug a RoboDK custom robot kinematics library — the shared library (.dll, .so, .dylib) RoboDK loads from its robotextensions folder, exporting SolveFK, SolveFK_CAD, SolveIK and Joints2Config as plain C functions so RoboDK uses your forward/inverse kinematics for one robot instead of its own solver (non-spherical wrists, 7-axis arms, gantries, controller-exact solutions). Use when the user mentions custom kinematics, a kinematics DLL or library for RoboDK, robotextensions, samplekinematics, ptr_robot, "Select Library" under Robot Kinematics, the KinematicsLibrary robot parameter, SolveIK/SolveFK exports, or a robot that RoboDK's solver gets wrong. Not for a C++/Qt Plug-in implementing IAppRoboDK (robodk-plugin, a different interface loaded from a different folder) and not for deriving a DH table or building a .robot mechanism, which is robot modelling, not a solver library.
 version: 1.0.0
 author: RoboDK
 license: MIT
@@ -146,12 +146,23 @@ each test and how to add fixtures from a controller.
 1. Close RoboDK, copy the library (and any model files it loads) into
    `<RoboDK>/bin/robotextensions/` (macOS: `RoboDK.app/Contents/MacOS/robotextensions/`).
 2. Start RoboDK: the folder is read at startup only.
-3. Double-click the robot ➔ **Parameters** ➔ under **Robot Kinematics** click **Options** ➔
-   **Select Library** ➔ pick the file. Save the station (or the `.robot` file) to keep the link.
-4. `py assets/test_harness/robodk_live_check.py --robot "<name>"` samples joints, runs
-   `SolveFK` ➔ `SolveIK_All` ➔ `SolveFK` through the API and reports any solution that does
-   not map back onto its pose. A library whose functions return -1 is transparent here — build
-   it with its debug macro once if you need to see that it is being called.
+3. Link it to the robot. From the API (RoboDK **6.2.5** and later), with the file name without
+   its extension:
+
+   ```python
+   robot.setParam("KinematicsLibrary", "kassow")     # "OK", or "Library not found"
+   robot.setParam("KinematicsLibrary", "")           # reads it back: "kassow", or "Default"
+   robot.setParam("KinematicsLibrary", "Default")    # back to RoboDK's own kinematics
+   ```
+
+   It takes effect at once, and the link is saved with the station or the `.robot` file. Before
+   6.2.5, or by hand: double-click the robot ➔ **Parameters** ➔ under **Robot Kinematics**
+   click **Options** ➔ **Select Library** ➔ pick the file, then save.
+4. `py assets/test_harness/robodk_live_check.py --robot "<name>" --library kassow --compare-default`
+   links the library, samples joints, runs `SolveFK` ➔ `SolveIK_All` ➔ `SolveFK` through the
+   API, reports any solution that does not map back onto its pose, then repeats the samples
+   with RoboDK's own kinematics and tells you how many answers changed — zero means the library
+   is not being used (every function returning -1, or a model identical to RoboDK's).
 
 ### 8. Ship
 
@@ -194,6 +205,11 @@ the binary, and the list of robot names it recognises in the README.
 - **Linking Qt or RoboDK's `robodk_interface/`** for a matrix type ties the library to the
   exact Qt build of RoboDK and breaks on the next upgrade. Plain `double[16]` or Eigen.
 - **`~` in a qmake `DESTDIR`.** qmake does not expand it; use `$$(HOME)`.
+- **`setParam("KinematicsLibrary", …)` before RoboDK 6.2.5.** The parameter does not exist
+  there and nothing says so; check `rdk.Version()` first (the live script does) and fall back to
+  the GUI. On 6.2.5+ read the answer: `"Library not found"` means the file is not in
+  `robotextensions/` — it was copied after RoboDK started, or the name has an extension or a
+  version suffix (`crx_kinematics0`, not `crx_kinematics`).
 - **RoboDK 6.0.5 and earlier.** Different signatures (`int *nposes`, `int *n_solutions`);
   a library built for them loads but computes nothing. Target 6.0.6+.
 

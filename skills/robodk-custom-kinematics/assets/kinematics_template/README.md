@@ -29,7 +29,10 @@ robot. Derived from RoboDK's `samplekinematics` (MIT). No Qt, no other dependenc
 5. Test without RoboDK with the harness next to this template
    (`../test_harness`): `py -m pytest ../test_harness --library build/customkinematics.dll`.
 6. Close RoboDK, copy the library into `<RoboDK>/bin/robotextensions/` (macOS:
-   `RoboDK.app/Contents/MacOS/robotextensions/`), start RoboDK, double-click the robot ➔
-   **Parameters** ➔ **Robot Kinematics** ➔ **Options** ➔ **Select Library**.
+   `RoboDK.app/Contents/MacOS/robotextensions/`), start RoboDK, then link it:
+   `robot.setParam("KinematicsLibrary", "customkinematics")` from the API (RoboDK 6.2.5+), or
+   double-click the robot ➔ **Parameters** ➔ **Robot Kinematics** ➔ **Options** ➔ **Select Library**.
+7. `py ../test_harness/robodk_live_check.py --robot "<name>" --library customkinematics --compare-default`
+   checks the round trip in RoboDK and that the library changes the answer.
 
-Requires RoboDK 6.0.6 or later.
+Requires RoboDK 6.0.6 or later (6.2.5 for linking from the API).

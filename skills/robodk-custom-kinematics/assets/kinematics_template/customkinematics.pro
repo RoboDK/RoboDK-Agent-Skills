@@ -4,7 +4,8 @@
 #   qmake customkinematics.pro -spec win32-msvc && nmake release   # Windows, from a VS developer prompt
 #
 # The library lands in ./build. Copy it into RoboDK's robotextensions folder with RoboDK closed,
-# restart RoboDK, then link it to the robot: double-click the robot > Parameters > Robot Kinematics >
+# restart RoboDK, then link it to the robot: robot.setParam("KinematicsLibrary", "customkinematics")
+# from the API (RoboDK 6.2.5+), or double-click the robot > Parameters > Robot Kinematics >
 # Options > Select Library. Or deploy straight there (RoboDK closed):
 #   qmake customkinematics.pro "DESTDIR=C:/RoboDK/bin/robotextensions"
 

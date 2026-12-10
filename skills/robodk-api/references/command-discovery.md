@@ -224,6 +224,7 @@ does the wrong thing, since `Command`/`setParam` accept arbitrary strings withou
 | `IsJointTarget` | (ignored) | Returns 1 if the target is a joint target. |
 | `IsOpen` | (ignored) | Returns 1 if the view is open, 0 otherwise |
 | `JoinCurveTol` | (double) | For curve follow projects: Join curve tolerance (in mm). |
+| `KinematicsLibrary` | (library name without extension\|Default\|empty) | RoboDK 6.2.5+: link a custom kinematics library from `bin/robotextensions` to a robot. Returns `OK` or `Library not found`. Leave empty to retrieve the current library (`Default` when none); `Default` returns to RoboDK's kinematics. See the robodk-custom-kinematics skill. |
 | `Loop` | (1\|0) | Set program to loop |
 | `Machining` | (dict or JSON string) | Get or set the robot machining settings (see also: ProgEvents and OptimAxes) |
 | `NormalApproach` | (double) | For robot machining projects: Use a normal approach with a given distance. |
@@ -427,6 +428,8 @@ optional keyboard `shortcut`.
   of each table is not counted).
 - **Re-checked:** 2026-12-06 against `RoboDK 64 bit v6.2.2.27040` — the names in all three
   tables are unchanged.
+- **Added by hand:** `KinematicsLibrary` (item table), verified on a 6.2.5 build on 2026-12-10
+  ahead of the next capture.
 
 ### Refreshing this snapshot
 
