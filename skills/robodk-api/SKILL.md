@@ -1,7 +1,7 @@
 ---
 name: robodk-api
 description: Reference for writing, porting, or debugging application code against the RoboDK API — the Robolink/Item/Mat SDK for driving RoboDK from Python, TypeScript, C++, C#, MATLAB, C, or Visual Basic. Use when a user wants to write a script that connects to RoboDK, reads/writes item poses and joints, runs MoveJ/MoveL/MoveC, builds targets/frames/tools/programs, converts between Euler/pose conventions, or ports RoboDK API code from one language to another.
-version: 1.3.0
+version: 1.4.0
 author: RoboDK
 license: MIT
 platforms: [linux, windows, macos]
@@ -138,18 +138,27 @@ take precedence for anything you need to override):
   screenshot is needed. `-NOSPLASH` stops the startup splash flashing before the hidden state
   takes effect. **Whether `-HIDDEN` still renders is platform-dependent — check before relying
   on it:**
-  - **macOS:** `-HIDDEN` keeps real rendering, the window just isn't shown (verified).
+  - **macOS:** `-HIDDEN` keeps real rendering, the window just isn't shown (verified). The
+    size of the 3D view is not yours to choose, though: in a test on RoboDK 6.2.2 it was 200x200
+    and `Command('SetSize3D', ...)` returned `OK` without effect.
   - **Windows: it does not.** Verified on Windows 11 + RoboDK 6.0.0.26413 —
     `Command('Snapshot', path)` against a `-HIDDEN` instance writes a **120-byte blank PNG**, at
     both 0.5 s and 3 s after `Render(True)`, so it is not a timing problem. The same station with
     a visible window writes a real 118 KB image. On Windows, take screenshots from a **visible**
     instance: launch with `ROBODK_AI` unset (or `args=["-NEWINSTANCE"]`), call
     `setWindowState(WINDOWSTATE_MAXIMIZED)`, `Render(True)`, `Command('FitAll')`, then snapshot.
-  - **Linux:** untested — treat as unverified and check the output.
+  - **Linux:** needs an X display, so on a machine without a screen start `Xvfb` first. With
+    `-HIDDEN` the 3D view renders, but at 84x84, and `SetSize3D` is ignored. Call
+    `RDK.setWindowState(robolink.WINDOWSTATE_SHOW)` first — on a virtual display nothing appears
+    anywhere — and `Command('SetSize3D', 'WxH')` then gives the exact size. Verified in a
+    container, RoboDK 6.0.6. `--platform minimal -NOUI` cannot render at all and Qt's `offscreen`
+    platform crashes RoboDK. Packages, the full recipe and the camera settings that work:
+    `references/headless-testing.md`, section (C).
 
-  **Always verify a snapshot has real content** (file size well above a few hundred bytes, or
-  decode it and confirm more than one pixel colour) before reporting it as evidence. A blank
-  snapshot is still a valid PNG and will not raise.
+  **Always verify a snapshot has real content** — decode it and confirm more than one pixel
+  colour — before reporting it as evidence. A blank snapshot is still a valid PNG and will not
+  raise. File size alone can mislead: a blank 640x480 image returned by `Cam2D_Snapshot('', cam)`
+  is 1.2 MB, because that PNG is not compressed.
 
 This keeps the script itself identical whether it's exercised headlessly or run normally by the
 end user (`ROBODK_AI` unset → plain windowed `Robolink()`, attaches to whatever is already open)
@@ -420,6 +429,26 @@ All of the following are published, public docs — no local checkout needed:
     script "hangs" right after RoboDK disappeared, check `robodk.__version__` before debugging
     the script. A call that blocks while RoboDK is alive and busy is a different matter and
     still has no timeout.
+15. **Screenshots on headless Linux with `-NOUI`, `minimal` or `offscreen`.** None of them
+    works: `--platform minimal -NOUI` answers `Unable to save file` to `Command('Snapshot', ...)`,
+    and Qt's `offscreen` platform segfaults RoboDK (at startup with the UI, on `Cam2D_Add` with
+    `-NOUI`). Run RoboDK with its normal window on a virtual display instead (`Xvfb` + the `xcb`
+    platform, no `-NOUI`), then `Command('SetSize3D', 'WxH')` and `Command('Snapshot', file)`.
+    `SetSize3D` answers `OK` even when it did nothing (window never shown: `-NOUI`, `-HIDDEN`), so
+    read the size of the image you got rather than trusting the reply. Recipe:
+    `references/headless-testing.md`, section (C).
+16. **Simulated camera image size: `SIZE=WxH DOCKED`, not `SIZE=WxH` or `SNAPSHOT=WxH`, on a
+    virtual display.** On Linux with no real screen, `Cam2D_Add(item, '... SIZE=640x480 DOCKED')`
+    returned a real image of that size every time. `SIZE=640x480` alone opens a separate camera
+    window that is never shown and returns a 100x75 image of noise; `SNAPSHOT=640x480` returns
+    the right size but, most of the time, a fully transparent image. Neither raises or reports
+    an error. A docked camera shares the main window, so the 3D view is smaller while it is open
+    — take 3D-view screenshots before `Cam2D_Add` or after `Cam2D_Close`.
+17. **`robodk_ip='localhost'` starts a local RoboDK when nothing answers.** Targeting a RoboDK in
+    a container or on a forwarded port with the default host means a stopped or broken remote
+    instance is silently replaced by a freshly launched local one, and the script "works". Pass
+    `robodk_ip='127.0.0.1'` (or the real address): the binding only auto-launches for the literal
+    string `localhost`, so the connection then fails as it should.
 
 ## Bundled files
 
@@ -432,8 +461,9 @@ All of the following are published, public docs — no local checkout needed:
   commands, `Item.setParam()` per-item/station commands, and `TriggerAction` values, plus how to
   re-capture them from a live RoboDK instance when working against a different version.
 - `references/headless-testing.md` — running RoboDK with no display: quick script verification
-  via `Robolink(args=[...])`, the full flag rationale, the `close_std_out` callable form, and the
-  server/CI/container recipe.
+  via `Robolink(args=[...])`, the full flag rationale, the `close_std_out` callable form, the
+  server/CI/container recipe, and how to take screenshots and simulated-camera images on
+  headless Linux (virtual display, image sizes, what crashes).
 - `references/linux-update-and-license.md` — verified Linux workflow for updating an existing
   RoboDK install via a temporary-directory-and-swap pattern, plus command-line license activation
   (`-LCMD=...`) and the verification gate for it (a logged `OK` doesn't mean the license is

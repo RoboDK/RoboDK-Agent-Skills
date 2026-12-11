@@ -3,7 +3,9 @@
 Two distinct use cases share the same underlying flags: (A) quickly verifying a script against a
 real RoboDK instance while developing, and (B) running RoboDK unattended on a server/CI/container
 with no display. Both go through the same `-NOUI`/`-SKIPINI`/license mechanism — the difference
-is just where you're launching from.
+is just where you're launching from. Taking screenshots or simulated-camera images on a Linux
+machine with no screen is a third case, (C): it needs RoboDK's window on a virtual display, and
+none of the `-NOUI` setups can do it.
 
 ## Rule: never launch the executable/`.app` path yourself
 
@@ -77,11 +79,25 @@ instance produces a 120-byte blank PNG at both 0.5 s and 3 s after `Render(True)
 issue), while the same station rendered from a visible window produces a real 118 KB image. On
 Windows, take screenshots from a visible instance instead: `ROBODK_AI` unset (or
 `args=["-NEWINSTANCE"]`), `setWindowState(WINDOWSTATE_MAXIMIZED)`, `Render(True)`,
-`Command('FitAll')`, then snapshot. Linux is untested.
+`Command('FitAll')`, then snapshot. **On Linux** `-HIDDEN` needs an X display and renders a
+3D view of only 84x84 until the window is shown through the API — see (C) below.
 
-Whatever the platform, **verify the snapshot has real content** — check the file size is well
-above a few hundred bytes, or decode it and confirm more than one pixel colour. A blank snapshot
-is a valid PNG and raises nothing.
+Two more observations on macOS (RoboDK 6.2.2, instance launched with `-NEWINSTANCE -SKIPINI` plus
+the flag under test), both about size rather than whether anything renders:
+
+- With `-HIDDEN` the 3D view was 200x200, and `Command('SetSize3D', '1280x720')` returned `OK`
+  and changed nothing. With `-NOUI`, `Command('Snapshot', path)` did return a real render there —
+  unlike on Linux — at a fixed 640x480 points (1280x960 pixels on a Retina display), again with
+  `SetSize3D` ignored. Don't build on the `-NOUI` case; it is not what the other platforms do.
+- A simulated camera created with `SNAPSHOT=WxH` gave a real image of exactly that size in both
+  modes (640x480 and 1920x1080, one snapshot per camera, taken a second after creating it), so it
+  is the way to get a chosen size from a hidden instance on macOS. Creating the camera put one
+  small window (about 100 pixels wide) on screen even though the main window stayed hidden.
+
+Whatever the platform, **verify the snapshot has real content** — decode it and confirm more
+than one pixel colour. A blank snapshot is a valid PNG and raises nothing. File size alone can
+mislead: a file written by `Command('Snapshot', ...)` is compressed, so a blank one is tiny, but
+the PNG bytes returned by `Cam2D_Snapshot('', cam)` are not, and a blank 640x480 image is 1.2 MB.
 
 If you ever need the explicit args instead of the environment variable (e.g. overriding just one
 flag while keeping the rest), the two profiles are:
@@ -172,3 +188,103 @@ Key points:
 For updating an existing Linux install (not just a first-time setup) and the command-line
 license-activation gotchas (a logged `OK` doesn't mean the license is actually active), see
 **`references/linux-update-and-license.md`**.
+
+## (C) Screenshots and simulated cameras on headless Linux
+
+Everything in this section was verified in a container: Ubuntu 22.04, RoboDK 6.0.6 (its bundled
+Qt is 6.10), Mesa software rendering, no GPU. The container ran under amd64 emulation on an
+Apple Silicon host, which is slow; the results that look timing-related (the blank `SNAPSHOT=`
+camera images) may differ on a native x86-64 machine, so check the images either way.
+
+**What works: RoboDK with its normal window on a virtual X display.** The window has to exist and
+be shown for the 3D view to be laid out and drawn. A virtual display gives RoboDK somewhere to
+show it without a screen.
+
+1. **Packages**, on top of the ones RoboDK needs to start: `xvfb`, `libxcb-cursor0` (the `xcb`
+   platform plugin of Qt 6 does not load without it) and Mesa's software renderer
+   (`libgl1-mesa-dri`; on Ubuntu it comes with `libqt5gui5`).
+2. **Start the virtual display** and wait for its socket:
+
+   ```bash
+   rm -f /tmp/.X99-lock /tmp/.X11-unix/X99     # a stale lock stops Xvfb after a container restart
+   Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp >/dev/null 2>&1 &
+   export DISPLAY=:99
+   for _ in $(seq 1 100); do [ -S /tmp/.X11-unix/X99 ] && break; sleep 0.1; done
+   ```
+
+3. **Start RoboDK without `-NOUI`**, for example `RoboDK --platform xcb -SKIPINI -PORT=<n>` with
+   `LD_LIBRARY_PATH` set to `RoboDK/bin/lib`. That is the launch that was tested. Adding
+   `-HIDDEN -NOSPLASH` (what `ROBODK_AI=snapshot` adds) also starts, but then the 3D view is
+   84x84 and `SetSize3D` is ignored until you call
+   `RDK.setWindowState(robolink.WINDOWSTATE_SHOW)`. On a virtual display there is nobody to hide
+   the window from, so leave `-HIDDEN` out or show the window first thing.
+4. **Take the screenshot at the size you want:**
+
+   ```python
+   import time
+   from robodk import robolink
+
+   RDK = robolink.Robolink(robodk_ip="127.0.0.1", port=20500)  # not "localhost", see below
+   RDK.Command("SetSize3D", "1280x720")     # exact; not limited by the Xvfb screen size
+   time.sleep(1)                             # let the window resize
+   RDK.Render(True)
+   RDK.Command("Snapshot", "/tmp/view.png")  # a path on the machine where RoboDK runs
+   ```
+
+   `SetSize3D` gave the exact size from 320x240 to 3840x2160 on a 1920x1080 virtual screen.
+   `setWindowState(WINDOWSTATE_MAXIMIZED)` and `WINDOWSTATE_FULLSCREEN` do nothing useful: Xvfb
+   has no window manager. `Command("SnapshotWhite", file)` works the same way with a white
+   background.
+5. **Simulated cameras: create them docked.**
+
+   ```python
+   cam = RDK.Cam2D_Add(item, "FOCAL_LENGTH=6 FOV=60 FAR_LENGTH=3000 SIZE=640x480 DOCKED")
+   png = RDK.Cam2D_Snapshot("", cam)          # PNG bytes through the API
+   RDK.Cam2D_Snapshot("/tmp/camera.png", cam) # or a file on the RoboDK machine
+   RDK.Cam2D_Close(cam)
+   ```
+
+   | Size option | Result on a virtual display |
+   |---|---|
+   | `SIZE=WxH DOCKED` | Real image of exactly that size, every time: camera on a tool or on a reference frame, through the API or to a file, 320x240 to 3840x2160 |
+   | `SIZE=WxH` | A 100x75 image of noise. The separate camera window is never shown. No error |
+   | `SNAPSHOT=WxH` | The right size, but fully transparent most of the time: on a tool it only rendered when about a second had passed since the previous snapshot, on a reference frame never. No error |
+
+   A docked camera shares the main window: with a 640x480 camera open, a 1280x720 3D view
+   became 634x720, and it came back after `Cam2D_Close`. Take 3D-view screenshots before
+   `Cam2D_Add` or after `Cam2D_Close`.
+6. **Check every image is not blank** before using it — none of the failures above raises. With
+   Pillow: `all(lo == hi for lo, hi in Image.open(path).getextrema())` is `True` for a blank
+   image (for an RGBA image this also catches the fully transparent one).
+
+**Files are written where RoboDK runs.** For a RoboDK in a container, `Command("Snapshot", path)`
+and `Cam2D_Snapshot(path, cam)` write inside the container: copy the file out (`docker cp`, a
+mounted volume) or use the bytes returned by `Cam2D_Snapshot("", cam)`.
+
+**Use `robodk_ip="127.0.0.1"`, not the default `localhost`, for a containerised or port-forwarded
+RoboDK.** With `localhost`, `Robolink()` starts a local RoboDK when nothing answers on the port,
+which hides a container that failed to start. Any other host string makes the connection fail
+instead.
+
+### What does not work, and how each one fails
+
+| Setup | `Command("Snapshot", file)` | Simulated camera |
+|---|---|---|
+| `--platform minimal -NOUI` (the usual headless launch) | Returns `Unable to save file ...`: nothing is rendered | — |
+| `--platform offscreen -NOUI`, with an X server for OpenGL | Real image, but 640x480 and `SetSize3D` ignored until `setWindowState(WINDOWSTATE_SHOW)` | `SIZE=WxH` gives the 100x75 noise image; `Cam2D_Add` before a first `Snapshot` segfaults RoboDK |
+| `--platform offscreen` without `-NOUI` | RoboDK segfaults at startup (exit code 139) | — |
+| `--platform offscreen -HIDDEN` or `-NOSHOW` | Starts | Segfaults on `Cam2D_Add` |
+| `--platform vnc:size=1920x1080` without `-NOUI` | RoboDK segfaults at startup | — |
+
+The `offscreen` crash leaves little behind. RoboDK's console shows `QOpenGLWidget is not
+supported on this platform.` early on, and the last line before the process dies is
+`Initializing OpenGL Functions...` — no error message of its own. If a headless RoboDK exits
+with code 139 right after that line, the Qt platform is the cause, not the station or the script.
+
+The size of Qt's offscreen screen can be set (`--platform offscreen:configfile=/path/screens.json`,
+a JSON file with a `screens` list of `{"name", "x", "y", "width", "height", "logicalDpi",
+"logicalBaseDpi", "dpr"}` entries; the default screen is 800x800), and it does change what a
+maximized `-NOUI` window measures. It does not stop the crashes, so it is not a way out.
+
+macOS has no equivalent of this recipe: its RoboDK ships only the `cocoa` Qt platform, so there
+is no virtual display to put the window on. See the `-HIDDEN` notes under (A).

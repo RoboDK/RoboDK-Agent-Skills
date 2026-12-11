@@ -110,6 +110,11 @@ joints_lim_low, joints_lim_high, base=eye(4), tool=eye(4), name=..., robot=None)
 `Cam2D_Add(item_object=None, cam_params='', camera_item=None)`, `Cam2D_Snapshot(...)`,
 `Cam2D_Close(...)`, `Cam2D_SetParams(...)`, `Spray_Add(...)`, `Spray_SetState(...)`,
 `Spray_GetStats(...)`, `Spray_Clear(...)`.
+`cam_params` is a space-separated string, for example `'FOCAL_LENGTH=6 FOV=60 FAR_LENGTH=3000
+SIZE=640x480 DOCKED'`. `Cam2D_Snapshot('', cam)` returns the image as PNG bytes;
+`Cam2D_Snapshot(path, cam)` saves it on the machine where RoboDK runs. Which size option
+(`SIZE=`, `SNAPSHOT=`, `DOCKED`) gives a real image depends on whether the camera window can be
+shown — see `headless-testing.md`, section (C), before using one without a screen.
 
 **Plugins / embedding**
 `PluginLoad(plugin_name='', load=1)`, `PluginCommand(plugin_name, plugin_command='',
