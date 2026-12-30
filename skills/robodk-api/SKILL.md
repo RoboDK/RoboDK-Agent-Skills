@@ -1,7 +1,7 @@
 ---
 name: robodk-api
 description: Reference for writing, porting, or debugging application code against the RoboDK API — the Robolink/Item/Mat SDK for driving RoboDK from Python, TypeScript, C++, C#, MATLAB, C, or Visual Basic. Use when a user wants to write a script that connects to RoboDK, reads/writes item poses and joints, runs MoveJ/MoveL/MoveC, builds targets/frames/tools/programs, converts between Euler/pose conventions, or ports RoboDK API code from one language to another.
-version: 1.4.0
+version: 1.5.0
 author: RoboDK
 license: MIT
 platforms: [linux, windows, macos]
@@ -129,8 +129,8 @@ snapshot` when a screenshot is needed — and write plain `with robolink.Robolin
 automatically (only args not already present in `args=[...]` are added, so explicit args still
 take precedence for anything you need to override):
 
-- `ROBODK_AI=noui` → `-NOUI`, `-NEWINSTANCE`, `-SKIPINI`, `-Settings=LicenseLoad`,
-  `-EXIT_LAST_COM`, `-API_NODELAY`. The right default for common tasks whenever no screenshot is
+- `ROBODK_AI=noui` → `-NOUI`, `-NEWINSTANCE`, `-SKIPCOM_ALL`, `-SKIPINI`,
+  `-Settings=LicenseLoad`, `-EXIT_LAST_COM`, `-API_NODELAY`. The right default for common tasks whenever no screenshot is
   needed. `-NOUI` disables real rendering at startup, not just window visibility, so don't try to
   fix a running `-NOUI` instance in place (a post-connect `setWindowState()` call on it does not
   recover rendering).
@@ -139,13 +139,16 @@ take precedence for anything you need to override):
   takes effect. **Whether `-HIDDEN` still renders is platform-dependent — check before relying
   on it:**
   - **macOS:** `-HIDDEN` keeps real rendering, the window just isn't shown (verified). The
-    size of the 3D view is not yours to choose, though: in a test on RoboDK 6.2.2 it was 200x200
-    and `Command('SetSize3D', ...)` returned `OK` without effect.
+    3D view starts at 200x200 and `Command('SetSize3D', ...)` on it returns `OK` without effect.
+    To choose its size, show the window minimized, set the size, and hide it again
+    (`setWindowState(WINDOWSTATE_MINIMIZED)`, `SetSize3D`, `setWindowState(WINDOWSTATE_HIDDEN)`);
+    a snapshot is then twice that size in pixels on a Retina display (verified, RoboDK 6.2.6).
+    More macOS traps are in `references/headless-testing.md`.
   - **Windows: it does not.** Verified on Windows 11 + RoboDK 6.0.0.26413 —
     `Command('Snapshot', path)` against a `-HIDDEN` instance writes a **120-byte blank PNG**, at
     both 0.5 s and 3 s after `Render(True)`, so it is not a timing problem. The same station with
     a visible window writes a real 118 KB image. On Windows, take screenshots from a **visible**
-    instance: launch with `ROBODK_AI` unset (or `args=["-NEWINSTANCE"]`), call
+    instance: launch with `args=["-NEWINSTANCE", "-SKIPCOM_ALL"]`, call
     `setWindowState(WINDOWSTATE_MAXIMIZED)`, `Render(True)`, `Command('FitAll')`, then snapshot.
   - **Linux:** needs an X display, so on a machine without a screen start `Xvfb` first. With
     `-HIDDEN` the 3D view renders, but at 84x84, and `SetSize3D` is ignored. Call
@@ -159,6 +162,17 @@ take precedence for anything you need to override):
   colour — before reporting it as evidence. A blank snapshot is still a valid PNG and will not
   raise. File size alone can mislead: a blank 640x480 image returned by `Cam2D_Snapshot('', cam)`
   is 1.2 MB, because that PNG is not compressed.
+
+**Every RoboDK an agent starts gets `-SKIPCOM_ALL`.** Without it RoboDK reports the start and
+the end of each session to RoboDK's server, and an agent starts and closes RoboDK many times a
+day. Both profiles add it, so with `ROBODK_AI` there is nothing to do. Whenever you write the
+arguments yourself — an explicit `args=[...]`, a shell command, a `subprocess` call in a test
+harness — add `-SKIPCOM_ALL` to them. Its place among the arguments does not matter; these
+skills write it after `-NEWINSTANCE`. It also makes closing faster and safer: on
+macOS with RoboDK 6.2.6, a hidden RoboDK closed in 0.05 s with it and 0.9 s without, and 2 of 5
+RoboDKs closed right after starting crashed without it, 0 of 5 with it. Starting (0.5 s) and API
+calls take the same time either way. The one case to leave it out is a session the person will
+work in themselves, which is not started with `-NEWINSTANCE` anyway.
 
 This keeps the script itself identical whether it's exercised headlessly or run normally by the
 end user (`ROBODK_AI` unset → plain windowed `Robolink()`, attaches to whatever is already open)
@@ -290,6 +304,30 @@ Tip: To build a station, most of the times you simply need to rotate around the 
 `robot.AddTool(tool_pose, tool_name)`, `RDK.AddFile(filename, parent=0)` (imports any of `.rdk`,
 `.robot`, `.tool`, STEP/IGES/STL, ...), `RDK.AddShape(...)`, `RDK.AddCurve(...)`,
 `RDK.AddPoints(...)`, `RDK.Save(filename, itemsave=0)`.
+
+### Animated models and operators (Animation Add-in)
+
+A person or any other animated model in a station comes from the Animation Add-in, reached with
+`RDK.PluginCommand("Animation Plugin", command, "model|argument|...")`. A model is a **robot
+item** with 4 joints (X, Y, Z in mm, rotation about Z in degrees): move it with joint targets and
+a program (`MoveL` to walk, `MoveJ` to turn), never with a script that sets its pose in a loop.
+In automatic mode, which is the default, the Add-in plays the right animation by itself: standing,
+walking, running, and the same with a load once an object is attached to one of the model's tools.
+
+```python
+ADDIN = "Animation Plugin"
+answer = RDK.PluginCommand(ADDIN, "AddHuman", "")                        # "OK: Human"
+RDK.PluginCommand(ADDIN, "SetMotion", "Human|Auto|On")                   # automatic animations (default)
+RDK.PluginCommand(ADDIN, "SetMotion", "Human|Walk|Walking..|1535")       # animation of a motion type, by name
+RDK.PluginCommand(ADDIN, "Save", "Human|/full/folder/Human.glb")         # export; "Load" imports a file
+human = RDK.Item("Human", robolink.ITEM_TYPE_ROBOT)
+human.MoveL([2000, 0, 0, 0])                                             # walks 2 m along X
+```
+
+An empty answer means the Add-in is not loaded. Animations play at the simulation speed, so 5
+times faster than real time at RoboDK's default ratio. **`references/animation-addin.md`** has
+every command with its answer, the motion types, how to carry an object, import and export, and
+a complete operator that moves a box between two tables.
 
 ### Discovering commands, item parameters, and trigger actions
 
@@ -450,6 +488,51 @@ All of the following are published, public docs — no local checkout needed:
     `robodk_ip='127.0.0.1'` (or the real address): the binding only auto-launches for the literal
     string `localhost`, so the connection then fails as it should.
 
+18. **A robot synchronized with an external axis has more than 6 joints.** After
+    `robot.setLink(gantry)` every move, target and `setJoints` needs all of them (a move with 6
+    sends the external axes to 0), one joint speed serves degrees and millimetres alike, and
+    `SolveFK`/`SolveIK` work in the frame of the external axis' base. With rendering off, call
+    `RDK.Update()` before `setLink`. See `references/synchronized-axes-and-grippers.md`.
+19. **`tool.PoseAbs()` is the flange, not the TCP.** A tool item sits on the flange; its TCP is
+    `robot.PoseTool()` further on. For the TCP in station coordinates use
+    `tool.PoseAbs() * robot.PoseTool()`, or `robot.SolveFK` with `tool=` and `reference=`.
+20. **Treating the simulated camera as a real one, or the other way round.** It is an ideal
+    pinhole (`FOV` is the vertical angle; no distortion, no noise), it sees the inside of a
+    housing it is placed in, and its depth picture needs RoboDK 6.3.0 or later on macOS (one
+    constant value before that). Check the size and the values of a depth picture before using
+    it. See `references/simulated-camera.md`.
+21. **`AddFile` does not always return the thing you loaded.** A `.rdka` file has the same format
+    as a `.rdk` station; only the extension differs, and it tells RoboDK to add the content to the
+    open station instead of opening a new one. A `.rdka` or `.rdk` file is merged
+    into the open station and the call returns the **station** item (`Type()` is
+    `ITEM_TYPE_STATION`, 1); an empty station also takes the file's name. Look the new items up by
+    name afterwards, and check `Type()` before using what `AddFile` returned as a frame or object.
+22. **A probe that can hang.** A call that waits for RoboDK has no time limit (one depth snapshot
+    here would have waited an hour). Run a first try of an unfamiliar call from a process with a
+    watchdog, with `python -u` and its output in a file, so a hang costs seconds and leaves a trace.
+23. **`item.setParam(name, "text")` stores nothing.** With a text value `setParam` is a command
+    to RoboDK (see "Discovering commands"); a value an Add-in reads from the item, such as the
+    Physics Add-in's `Physics/Shape`, is only stored when given as **bytes**:
+    `item.setParam("Physics/Shape", b"convexhull")`. Neither form raises. Read it back with
+    `item.getParam(name)` in a station that was saved and opened again.
+24. **A simulated camera that exists keeps its settings.** `Cam2D_Add(frame, settings, camera)`
+    on a camera item that is already there opens it with its old size and field of view, and
+    nothing says so. To change a camera, close it and call `Cam2D_SetParams(settings, camera)`, or
+    `Delete()` the item and add a new one. Check
+    the shape of the first picture against what was asked for.
+25. **macOS slows a hidden RoboDK down ("App Nap").** After about half a minute without a window
+    a simulation advanced 16 steps a second instead of 800: twice the simulated time for the same
+    work, and results that differ. Start it with `args=["-NSAppSleepDisabled", "YES"]`.
+26. **A station's Python programs run with RoboDK's own Python**, not with the environment the
+    station was built from, and that Python may lack a package (OpenCV, here). In a script that
+    is saved in a station, fall back to `robolink.import_install("cv2", "opencv-python")` when the
+    import fails, and test the saved station in a fresh RoboDK, not only the script.
+27. **A program that has run leaves its path drawn over the cell** (thin yellow lines), and the
+    lines stay after the program is deleted. `RDK.Command("Trace", "Reset")` clears them;
+    `"Trace", "Off"` before the programs run did not prevent them. A script that runs many
+    temporary programs clears the trace after each. To find which call clears something drawn in
+    the 3D view, take a snapshot after each candidate and count the pixels of that colour.
+
 ## Bundled files
 
 - `references/language-notes.md` — per-language quick-start snippet, install command, and
@@ -460,6 +543,16 @@ All of the following are published, public docs — no local checkout needed:
 - `references/command-discovery.md` — captured snapshot of all `Robolink.Command()` global
   commands, `Item.setParam()` per-item/station commands, and `TriggerAction` values, plus how to
   re-capture them from a live RoboDK instance when working against a different version.
+- `references/simulated-camera.md` — measuring with `Cam2D_Add`/`Cam2D_Snapshot`: the pinhole
+  model, the settings and how to read them back, copying a real camera's figures, the depth
+  picture and how to check it.
+- `references/synchronized-axes-and-grippers.md` — `robot.setLink` (a robot with its external
+  axes as one), building a two-jaw gripper mechanism, and a simulated program that waits for a
+  script through `setDO`/`waitDI`.
+- `references/animation-addin.md` — the Animation Add-in through `PluginCommand`: adding the
+  human model, importing and exporting animated models, automatic animations and the animation
+  of each motion type, moving a model with targets and programs, carrying an object, and the
+  simulation speed.
 - `references/headless-testing.md` — running RoboDK with no display: quick script verification
   via `Robolink(args=[...])`, the full flag rationale, the `close_std_out` callable form, the
   server/CI/container recipe, and how to take screenshots and simulated-camera images on

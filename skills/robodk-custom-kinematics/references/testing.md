@@ -52,7 +52,7 @@ RoboDK is correct, just not testable offline.
 
 The generic DH table proves the plumbing, not the robot. For a library that reads its model from
 `ptr_robot` (a CRX-style mechanism), build the table from the real values — the FANUC CRX
-library's `tests/conftest.py` in the Kinematics-Custom repository does this for the CRX-10iA
+library's `tests/conftest.py` does this for the CRX-10iA
 (DH rows, senses `[1, 1, -1, -1, -1, -1]`, limits, base `z = -245`). Pass them to `make_robot`
 in a small `conftest.py` of your own or add a fixture next to `test_smoke.py`.
 

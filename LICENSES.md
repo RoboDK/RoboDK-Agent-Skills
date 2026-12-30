@@ -29,8 +29,9 @@ RoboDK first.
 
 ## The bundled RoboDK SDK is Apache-2.0
 
-`skills/robodk-api/assets/robodk-api/robodk/` is a verbatim copy of the released `robodk` package
-from PyPI, bundled so an agent can read exact API signatures offline. It is licensed Apache-2.0 by
+`skills/robodk-api/assets/robodk-api/robodk/` is a copy of the released `robodk` package from
+PyPI, bundled so an agent can read exact API signatures offline. One file, `robolink.py`, was
+changed after the release; `SNAPSHOT.md` lists the change. It is licensed Apache-2.0 by
 its upstream project, not under this repository's MIT license. See
 [`SNAPSHOT.md`](skills/robodk-api/assets/robodk-api/SNAPSHOT.md) for the exact version and how to
 refresh it.

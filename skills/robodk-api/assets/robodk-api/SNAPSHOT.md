@@ -1,19 +1,18 @@
 # Bundled snapshot provenance
 
-This folder is a verbatim copy of the `robodk` package — the reference-implementation Python
-package (`pip install robodk`), developed in the [RoboDK-API](https://github.com/RoboDK/RoboDK-API)
+This folder is a copy of the `robodk` package, with one local change (see below): the
+reference-implementation Python package (`pip install robodk`), developed in the [RoboDK-API](https://github.com/RoboDK/RoboDK-API)
 repo.
 
 - **Package version:** 6.1.1
-- **Source:** the official PyPI release (`robodk-6.1.1-py3-none-any.whl`), extracted verbatim.
-  Also byte-identical to `Python/robodk/` in the RoboDK-API repository at the merge of its
-  pull request #201 (commit `3698c58`)
+- **Source:** the official PyPI release (`robodk-6.1.1-py3-none-any.whl`), extracted verbatim
 - **Upstream license:** Apache-2.0 (per the wheel's own metadata) — not this repo's MIT
 - **Snapshot date:** 2026-12-06 (previous snapshot: 6.0.2, taken 2026-10-05)
 - **Files:** `__init__.py`, `robolink.py`, `robomath.py`, `robodialogs.py`, `robofileio.py`,
-  `roboapps.py`, `robolinkutils.py` — unmodified from source, no build artifacts/tests/examples.
+  `roboapps.py`, `robolinkutils.py` — no build artifacts/tests/examples.
 
-All seven files are byte-identical to the released 6.1.1 wheel. Verify with:
+Six files are byte-identical to the released 6.1.1 wheel; `robolink.py` carries the local change
+below. Verify with (`robolink` is the one expected to differ):
 
 ```bash
 pip download robodk==6.1.1 --no-deps -d /tmp/rdk && unzip -o -q /tmp/rdk/robodk-*.whl -d /tmp/rdk/x
@@ -21,6 +20,23 @@ for f in __init__ robolink robomath robodialogs robofileio roboapps robolinkutil
   cmp /tmp/rdk/x/robodk/$f.py robodk/$f.py && echo "OK $f"
 done
 ```
+
+## Local change: `-SKIPCOM_ALL` in the `ROBODK_AI` profiles (2026-12-30)
+
+`robolink.py` differs from the 6.1.1 release in two places, both about one option:
+
+- both `ROBODK_AI` profiles add `-SKIPCOM_ALL`;
+- the class docstring lists the option.
+
+Where the option stands among the arguments does not matter, and nothing reorders it.
+
+`-SKIPCOM_ALL` stops RoboDK reporting the start and the end of the session to RoboDK's server.
+Agents start and close RoboDK many times a day, and every one of those sessions was reported.
+A RoboDK that knows the option prints `-SKIPCOM_ALL:"Done"` in its console. A RoboDK that does not know an option prints `"Invalid"` for it and
+starts as usual, so the profiles stay usable with an older RoboDK.
+
+When refreshing from a release that does not have the option in its profiles, put these edits
+back: a diff of this file against the release shows them.
 
 ## Why a copy instead of a link
 
@@ -56,7 +72,8 @@ installed.
 
 ## Refreshing this snapshot
 
-This copy has **no local modifications** — a straight overwrite from the latest release is correct:
+A straight overwrite from the latest release is correct **once that release has `-SKIPCOM_ALL`
+in its `ROBODK_AI` profiles** (see "Local change" above; put the change back otherwise):
 
 ```bash
 pip download robodk==<new-version> --no-deps -d /tmp/rdk
@@ -68,8 +85,3 @@ cp /tmp/rdk/x/robodk/{__init__,robolink,robomath,robodialogs,robofileio,roboapps
 Then update the version/source/date fields above. Do this when `references/api-surface.md` /
 `references/language-notes.md` are being refreshed anyway, or if you hit a signature mismatch
 between this snapshot and a live RoboDK install.
-
-Historical note: before 2026-10-05 this folder carried pre-release changes taken from an unmerged
-`ai-skill-improvements` branch (`ROBODK_AI`, context-manager support, extra `robolinkutils`
-helpers). Those all shipped in 6.0.2, so the "merge, don't overwrite" caveat that used to live
-here no longer applies.

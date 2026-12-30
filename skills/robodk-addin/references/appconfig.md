@@ -8,7 +8,7 @@ labels, ordering and behaviour are yours rather than guessed.
 
 > **Classic Apps status.** A bare `AppConfig.ini` folder with no `manifest.xml`
 > next to it still loads — RoboDK will always support it — but it is the
-> fallback path (internally `Addin::StandardLegacy`): package identity is
+> fallback path: package identity is
 > scraped out of `[General]/MenuName` and `Version`, and there is nowhere to
 > put an identifier, keywords, or a dependency/asset list. In practice this
 > fallback is rare: every App in RoboDK's own catalogs, old and new (including

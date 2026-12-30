@@ -180,6 +180,8 @@ Field notes:
 | `version` | Semantic `major.minor.patch`; keep it in step with `Version` in `AppConfig.ini` |
 | `revision` | Integer, starts at 1, bumped for a repackage of the same version |
 | `extraProperties/icon` | Package-root-relative path to the icon shown in the Add-in Manager — `/icon.svg` means a file sitting next to the App folder inside the ZIP, not inside it (see below) |
+| `extraProperties/website` | The Add-in's home page. Extra `<website type="example">` elements link the library stations that show the Add-in at work (`https://robodk.com/example/<Name>`); the Add-in Manager lists them as "Example 1", "Example 2", ... Every published Add-in should link at least one |
+| `extraProperties/documentation` | The Add-in's documentation page, normally `https://robodk.com/doc/en/<Page>.html`; empty when no page exists yet (the library then links the general Add-ins guide). Never a repository or chat URL |
 | `asset/@target` | `$(SourcePath)` installs the file into the Add-in's own folder — see [Asset target variables](#asset-target-variables) for the rest |
 | `asset/@cpu`, `@system` | `any`, or restrict a file to a platform/architecture — real Apps almost always leave both `any`; per-platform assets show up mainly on compiled Plugins (see below) |
 | `asset/@type` | Seen as `type="entrypoint"` on the one asset (per `cpu`/`system` pair) that is the actual loadable binary among several platform variants — e.g. a compiled Plugin shipping a `.dll`/`.so`/`.dylib` trio |

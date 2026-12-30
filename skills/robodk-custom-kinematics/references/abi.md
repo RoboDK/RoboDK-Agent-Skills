@@ -71,7 +71,7 @@ RoboDK 6.0.6.
 ## The `ptr_robot` table
 
 An opaque, read-only array of doubles, **20 per row**. The rows below are the ones the official
-sample and every library reviewed so far use; everything else is RoboDK-internal and may change.
+sample uses; everything else is undocumented and may change.
 
 | Row | Column | Content |
 |---|---|---|

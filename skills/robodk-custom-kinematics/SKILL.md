@@ -1,7 +1,7 @@
 ---
 name: robodk-custom-kinematics
 description: Write, build, test and debug a RoboDK custom robot kinematics library — the shared library (.dll, .so, .dylib) RoboDK loads from its robotextensions folder, exporting SolveFK, SolveFK_CAD, SolveIK and Joints2Config as plain C functions so RoboDK uses your forward/inverse kinematics for one robot instead of its own solver (non-spherical wrists, 7-axis arms, gantries, controller-exact solutions). Use when the user mentions custom kinematics, a kinematics DLL or library for RoboDK, robotextensions, samplekinematics, ptr_robot, "Select Library" under Robot Kinematics, the KinematicsLibrary robot parameter, SolveIK/SolveFK exports, or a robot that RoboDK's solver gets wrong. Not for a C++/Qt Plug-in implementing IAppRoboDK (robodk-plugin, a different interface loaded from a different folder) and not for deriving a DH table or building a .robot mechanism, which is robot modelling, not a solver library.
-version: 1.0.0
+version: 1.0.1
 author: RoboDK
 license: MIT
 platforms: [linux, windows, macos]
@@ -227,7 +227,7 @@ controller is that skill's business and needs its confirmation protocol.
 | [references/ptr-robot-caveat.md](references/ptr-robot-caveat.md) | What RoboDK fills in `ptr_robot` for which robots, detecting an empty DH table, dispatching on the robot name, finding model files next to the library |
 | [references/build-and-install.md](references/build-and-install.md) | qmake and CMake projects, toolchains per platform, output names, deploying, linking in RoboDK, debug tracing, uninstalling |
 | [references/testing.md](references/testing.md) | The ctypes harness test by test, fixtures from a controller, the live RoboDK round trip, what was verified where |
-| [references/worked-examples.md](references/worked-examples.md) | Three real libraries (FANUC CRX, Kassow 7-axis, a portal machine): what each does well and what to avoid |
+| [references/worked-examples.md](references/worked-examples.md) | Three libraries (FANUC CRX, a 7-axis arm, a portal machine): what each does well and what to avoid |
 | `assets/kinematics_template/` | `customkinematics.h/.cpp`, `.pro`, `CMakeLists.txt`, README — the fixed sample as a starting point |
 | `assets/test_harness/` | `conftest.py` + `test_smoke.py` (offline, ctypes) and `robodk_live_check.py` (through the API) |
 
@@ -236,7 +236,7 @@ controller is that skill's business and needs its confirmation protocol.
 - The official sample: https://github.com/RoboDK/Plug-In-Interface/tree/master/robotextensions/samplekinematics
 - RoboDK documentation, Plug-in interface, "Custom robot kinematics":
   https://robodk.com/doc/en/PlugIns/index.html#LinkKinematics
-- RoboDK's collection of libraries (FANUC CRX, Kassow, reviews): https://github.com/RoboDK/Kinematics-Custom
+- A complete public library (FANUC CRX): https://github.com/frfournier/robodk_crx_kinematics
 - The FANUC CRX closed-form solution the CRX library implements: M. Abbes, G. Poisson,
   "Geometric Approach for Inverse Kinematics of the FANUC CRX Collaborative Robot",
   https://doi.org/10.3390/robotics13060091

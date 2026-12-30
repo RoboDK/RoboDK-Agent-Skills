@@ -98,7 +98,7 @@ unloads then loads again — the call to make after every rebuild.
 after loading, which makes a one-line headless run possible:
 
 ```bash
-RoboDK -NEWINSTANCE -NOUI -SKIPINI -PLUGINLOAD=<library> station.rdk -PluginCommand=Benchmark=UR10e
+RoboDK -NEWINSTANCE -SKIPCOM_ALL -NOUI -SKIPINI -PLUGINLOAD=<library> station.rdk -PluginCommand=Benchmark=UR10e
 ```
 
 `qDebug()` output from a Plug-in reaches RoboDK's console only when RoboDK runs with `-DEBUG`.

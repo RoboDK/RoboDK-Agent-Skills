@@ -114,9 +114,9 @@ seconds would make a `STOP` sent one second in wait nine seconds to even be read
 - **KUKA IIWA (Python):** same shape — a stdin-reading loop and a separate command-processing
   path.
 - **KEBA (C++/Qt):** a dedicated `StdinThread` (`QThread`) blocks on `std::getline(cin, ...)`.
-  It intercepts `QUIT`/`STOP` directly in the thread itself (calling `COM->StopRobot()` without
-  going through the queue) and emits a Qt signal (`incomingData`) for everything else, which
-  `ComRobot::ProcessCMD` (running on the main/event thread) handles — that's the C++ platform's
+  It intercepts `QUIT`/`STOP` directly in the thread itself (stopping the robot without
+  going through the queue) and emits a Qt signal for everything else, which a handler running
+  on the main/event thread processes — that's the C++ platform's
   version of the same producer/consumer split.
 
 **Dobot V4 (Python) does not do this**, and it's worth reading as a cautionary counter-example

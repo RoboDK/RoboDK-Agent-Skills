@@ -26,8 +26,8 @@ with robolink.Robolink() as RDK:
 
 Set `ROBODK_AI=noui` in the process environment before running this script — bash:
 `ROBODK_AI=noui python script.py`; PowerShell: `$env:ROBODK_AI = "noui"; python script.py`.
-`Robolink.__init__` reads `ROBODK_AI` and fills in `["-NOUI", "-NEWINSTANCE", "-SKIPINI",
-"-Settings=LicenseLoad", "-EXIT_LAST_COM", "-API_NODELAY"]` automatically — only args not already
+`Robolink.__init__` reads `ROBODK_AI` and fills in `["-NOUI", "-NEWINSTANCE", "-SKIPCOM_ALL",
+"-SKIPINI", "-Settings=LicenseLoad", "-EXIT_LAST_COM", "-API_NODELAY"]` automatically — only args not already
 present in an explicit `args=[...]` are added, so passing `args=[...]` yourself still takes
 precedence for anything you need to override.
 
@@ -44,6 +44,19 @@ What that profile means, flag by flag:
   `Robolink.__exit__` into calling `CloseRoboDK()` on `with`-block exit, so this profile
   self-cleans; `Robolink.__init__` moves it to the front of the argument list itself if it isn't
   already there, so you never need to order it manually.
+- `-SKIPCOM_ALL` — do not report the start and the end of the session to RoboDK's server.
+  **Every RoboDK started by an agent, a test or CI gets it**: automated runs start and close
+  RoboDK many times, and each one was reported. Its place among the arguments does not matter.
+  Closing is also faster and safer with it. Measured on macOS,
+  RoboDK 6.2.6 (2026-12-30), a hidden RoboDK started and closed at once, 5 times each way:
+
+  | | Start | Close | Crashed on close |
+  |---|---|---|---|
+  | with `-SKIPCOM_ALL` | 0.4 to 0.6 s | 0.03 to 0.07 s | 0 of 5 |
+  | without | 0.5 s | 0.9 s (0.2 s when it crashed) | 2 of 5 |
+
+  API calls take the same time either way. RoboDK's console confirms the option with
+  `-SKIPCOM_ALL:"Done"`; a RoboDK that does not know it prints `"Invalid"` and starts as usual.
 - `-SKIPINI` — skip the user's saved settings for a faster/cleaner startup.
 - `-Settings=LicenseLoad` — load the already-activated license despite `-SKIPINI` skipping the
   rest of the user's settings.
@@ -77,8 +90,8 @@ merely not shown (verified). **On Windows it does not** —
 verified on Windows 11 + RoboDK 6.0.0.26413, `Command('Snapshot', path)` against a `-HIDDEN`
 instance produces a 120-byte blank PNG at both 0.5 s and 3 s after `Render(True)` (not a timing
 issue), while the same station rendered from a visible window produces a real 118 KB image. On
-Windows, take screenshots from a visible instance instead: `ROBODK_AI` unset (or
-`args=["-NEWINSTANCE"]`), `setWindowState(WINDOWSTATE_MAXIMIZED)`, `Render(True)`,
+Windows, take screenshots from a visible instance instead:
+`args=["-NEWINSTANCE", "-SKIPCOM_ALL"]`, `setWindowState(WINDOWSTATE_MAXIMIZED)`, `Render(True)`,
 `Command('FitAll')`, then snapshot. **On Linux** `-HIDDEN` needs an X display and renders a
 3D view of only 84x84 until the window is shown through the API — see (C) below.
 
@@ -86,13 +99,33 @@ Two more observations on macOS (RoboDK 6.2.2, instance launched with `-NEWINSTAN
 the flag under test), both about size rather than whether anything renders:
 
 - With `-HIDDEN` the 3D view was 200x200, and `Command('SetSize3D', '1280x720')` returned `OK`
-  and changed nothing. With `-NOUI`, `Command('Snapshot', path)` did return a real render there —
+  and changed nothing. **It does work after the window has been shown once** (RoboDK 6.2.6,
+  2026-12): `RDK.setWindowState(robolink.WINDOWSTATE_MINIMIZED)`, wait a second,
+  `RDK.Command('SetSize3D', '1440x810')`, `RDK.setWindowState(robolink.WINDOWSTATE_HIDDEN)`.
+  `Command('Snapshot', path)` then gives that size, doubled on a Retina display. A whole video
+  was filmed this way at 1920x1080. With `-NOUI`, `Command('Snapshot', path)` did return a real render there —
   unlike on Linux — at a fixed 640x480 points (1280x960 pixels on a Retina display), again with
   `SetSize3D` ignored. Don't build on the `-NOUI` case; it is not what the other platforms do.
 - A simulated camera created with `SNAPSHOT=WxH` gave a real image of exactly that size in both
   modes (640x480 and 1920x1080, one snapshot per camera, taken a second after creating it), so it
   is the way to get a chosen size from a hidden instance on macOS. Creating the camera put one
   small window (about 100 pixels wide) on screen even though the main window stayed hidden.
+
+Traps of a hidden instance on macOS, each of which cost time (RoboDK 6.2.6, 2026-12):
+
+- **A black camera picture means the screen is off.** RoboDK draws nothing while the display
+  sleeps (a locked screen is fine). Keep the computer awake (`caffeinate -dis`) and take the
+  picture again when it comes back black.
+- **Draw the 3D view once before adding a simulated camera** (`Command('Snapshot', file)` will
+  do). The recorder of that video needed this before its camera gave pictures.
+- **One hidden instance takes pictures at a time.** With two of them taking pictures at once,
+  one got black pictures.
+- **After a RoboDK that did not close well**, macOS asks at the next start whether to open its
+  windows again, and a hidden RoboDK waits for that answer for ever. Start it with
+  `Robolink(args=["-ApplePersistenceIgnoreState", "YES"])` and it does not ask.
+- **The depth picture of a simulated camera was one constant value**, hidden or shown, before RoboDK
+  6.3.0. From 6.3.0 on the distances are right, but check the size of the picture; see
+  `simulated-camera.md`.
 
 Whatever the platform, **verify the snapshot has real content** — decode it and confirm more
 than one pixel colour. A blank snapshot is a valid PNG and raises nothing. File size alone can
@@ -101,7 +134,7 @@ the PNG bytes returned by `Cam2D_Snapshot('', cam)` are not, and a blank 640x480
 
 If you ever need the explicit args instead of the environment variable (e.g. overriding just one
 flag while keeping the rest), the two profiles are:
-`args=["-NEWINSTANCE", "-NOUI", "-SKIPINI", "-Settings=LicenseLoad", "-EXIT_LAST_COM", "-API_NODELAY"]`
+`args=["-NEWINSTANCE", "-SKIPCOM_ALL", "-NOUI", "-SKIPINI", "-Settings=LicenseLoad", "-EXIT_LAST_COM", "-API_NODELAY"]`
 (noui) and the same with `-NOUI` swapped for `-HIDDEN`, `-NOSPLASH` (snapshot).
 
 **Keep headless testing simulation-only.** None of the flags above touch this: an unattended
@@ -175,8 +208,8 @@ Key points:
 - Install with `./Install-RoboDK install --platform minimal ...` — the `minimal` platform skips
   GPU/X11 deps, but still needs a handful of `libxcb-*` / `libxkbcommon-x11-0` / `libgl1` /
   `libegl1` packages installed first (`apt-get install`).
-- Start with `RoboDK --platform minimal -NOUI -SKIPINI ...` — same flags as above, invoked
-  directly on the binary rather than through `Robolink(args=[...])`.
+- Start with `RoboDK --platform minimal -SKIPCOM_ALL -NOUI -SKIPINI ...` — same flags as above,
+  invoked directly on the binary rather than through `Robolink(args=[...])`.
 - License: `-LCMD=Network:<code>` / `-LCMD=Standalone:<code>` on the command line, a
   `startup.rdklic` file next to the binary (`RoboDK/bin/startup.rdklic`, picked up automatically
   even with `-SKIPINI`), or `-Settings=LicenseLoad` to load an already-activated license despite
@@ -213,7 +246,8 @@ show it without a screen.
    ```
 
 3. **Start RoboDK without `-NOUI`**, for example `RoboDK --platform xcb -SKIPINI -PORT=<n>` with
-   `LD_LIBRARY_PATH` set to `RoboDK/bin/lib`. That is the launch that was tested. Adding
+   `LD_LIBRARY_PATH` set to `RoboDK/bin/lib`. That is the launch that was tested; add
+   `-SKIPCOM_ALL` to it, as for every automated start (see (A)). Adding
    `-HIDDEN -NOSPLASH` (what `ROBODK_AI=snapshot` adds) also starts, but then the 3D view is
    84x84 and `SetSize3D` is ignored until you call
    `RDK.setWindowState(robolink.WINDOWSTATE_SHOW)`. On a virtual display there is nobody to hide
